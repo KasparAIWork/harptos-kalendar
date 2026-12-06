@@ -247,18 +247,24 @@
       </details>
       <div class="row"><button class="danger" id="resetBtn">Smazat vše</button></div>
       <div class="small" id="dataMsg"></div>
+    </div>
+    <div class="card">
+      <h3>Verze</h3>
+      <div class="row"><span>Verze <b id="appVersion"></b></span><button id="reloadBtn">Načíst znovu</button></div>
+      <div class="small muted">GitHub drží stránku v mezipaměti až 10 minut. Když po aktualizaci nevidíš novinky, chvíli počkej a dej Načíst znovu.</div>
       <div class="small muted">Data se ukládají jen v tomto prohlížeči. V panelu DM Screenu a v samostatně otevřené stránce jsou to dvě oddělená úložiště – mezi nimi a do vaultu přenášej exportem a importem. Import nahradí současná data.</div>
     </div>
   </section>
 </main>
 
-<script src="harptos.js"></script>
-<script src="presets.js"></script>
+<script src="harptos.js?v=2026-12-06.5"></script>
+<script src="presets.js?v=2026-12-06.5"></script>
 <script>
 (function () {
   'use strict';
   const H = window.Harptos;
   const KEY = 'harptos-kalendar-v1';
+  const VERSION = '2026-12-06.5';
   const KINDS = { sezeni: 'Sezení', odehrano: 'Odehráno', plan: 'Plán', pozadi: 'Mimo hráče' };
 
   // ---------- stav ----------
@@ -771,6 +777,8 @@
   $('playerName').addEventListener('keydown', e => { if (e.key === 'Enter') addPlayer(); });
   $('alertOk').addEventListener('click', () => { (S.expired || []).forEach(f => { f.seen = true; }); commit(); });
 
+  $('appVersion').textContent = VERSION;
+  $('reloadBtn').addEventListener('click', () => location.reload());
   fillSyncForm();
   $('syConnect').addEventListener('click', () => {
     const repo = $('syRepo').value.trim(), path = $('syPath').value.trim().replace(/^\/+/, ''), token = $('syToken').value.trim();
