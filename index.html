@@ -3,40 +3,527 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harptos kalendář – test vložení</title>
+<title>Harptos kalendář</title>
 <style>
-  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, sans-serif; background: #222; color: #ddd; }
-  h1 { font-size: 18px; margin: 0 0 12px; color: #e0c38c; }
-  .row { margin: 6px 0; }
-  .ok { color: #7fd17f; } .bad { color: #e07b7b; }
-  button { background: #333; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  :root {
+    --bg: #222; --panel: #2b2b2b; --line: #3a3a3a; --text: #ddd; --muted: #9a9a9a;
+    --gold: #d9b26f; --blue: #6ea8dc; --green: #79c27a; --purple: #b38bd6; --red: #e07b7b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, select, input, textarea { font: inherit; color: var(--text); background: #333; border: 1px solid #555; border-radius: 4px; }
+  button { padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--gold); }
+  button.primary { border-color: var(--gold); color: var(--gold); }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+  select, input, textarea { padding: 3px 6px; }
+  input[type=number] { width: 4.5em; }
+  textarea { width: 100%; min-height: 3.2em; resize: vertical; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+  .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+
+  header.top { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+  .date-big { font-size: 20px; font-weight: 600; color: var(--gold); }
+  .date-sub { color: var(--muted); font-size: 13px; }
+  .clock { font-size: 18px; font-weight: 600; margin-right: 8px; }
+
+  nav.tabs { display: flex; border-bottom: 1px solid var(--line); }
+  nav.tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 7px 4px; color: var(--muted); border-bottom: 2px solid transparent; }
+  nav.tabs button.on { color: var(--gold); border-bottom-color: var(--gold); }
+  main { padding: 4px 12px 16px; }
+  section[hidden] { display: none; }
+  @media (max-width: 340px) { nav.tabs button { font-size: 12px; padding: 7px 2px; } main { padding: 4px 8px 12px; } header.top { padding: 8px; } }
+
+  .wx-main { display: flex; gap: 10px; align-items: center; }
+  .wx-icon { font-size: 34px; line-height: 1; }
+  .wx-text b { font-size: 15px; }
+  ul.effects { margin: 6px 0 0; padding-left: 18px; color: #e8c98f; font-size: 13px; }
+  .forecast { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .fc { text-align: center; background: #262626; border: 1px solid var(--line); border-radius: 4px; padding: 4px 2px; font-size: 12px; }
+  .fc .ic { font-size: 18px; }
+
+  .cal-nav { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+  .cal-nav .title { flex: 1; text-align: center; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+  .grid .hd { text-align: center; font-size: 11px; color: var(--muted); }
+  .cell { position: relative; text-align: center; padding: 6px 0; background: #2a2a2a; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .cell:hover { border-color: #777; }
+  .cell.today { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+  .cell.sel { background: #3a3427; }
+  .cell .dots { position: absolute; left: 0; right: 0; bottom: 1px; display: flex; justify-content: center; gap: 2px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+  .festival-cell { padding: 14px; text-align: center; font-size: 15px; }
+  .k-sezeni { background: var(--blue); } .k-odehrano { background: var(--green); }
+  .k-plan { background: var(--gold); } .k-pozadi { background: var(--purple); }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 8px; color: #111; }
+
+  .ev { border-top: 1px solid var(--line); padding: 6px 0; }
+  .ev:first-child { border-top: 0; }
+  .ev .t { font-weight: 600; }
+  .ev .n { white-space: pre-wrap; color: #cfcfcf; font-size: 13px; }
+  .ev .acts { margin-top: 3px; display: flex; gap: 6px; }
+  .ev.past .t { color: var(--muted); }
+  details > summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
+  .tl-now { border-top: 2px solid var(--gold); margin: 6px 0; font-size: 11px; color: var(--gold); }
 </style>
 </head>
 <body>
-<h1>Harptos kalendář – test vložení</h1>
-<div class="row" id="frame"></div>
-<div class="row" id="storage"></div>
-<div class="row">Počítadlo (má přežít obnovení stránky): <b id="count">–</b> <button id="plus">+1</button></div>
+<header class="top">
+  <div class="date-big" id="topDate"></div>
+  <div class="date-sub" id="topSub"></div>
+  <div class="row" style="margin-bottom:0"><span class="clock" id="topClock"></span><span class="muted small" id="topSun"></span></div>
+</header>
+<nav class="tabs">
+  <button data-tab="dnes" class="on">Dnes</button>
+  <button data-tab="kal">Kalendář</button>
+  <button data-tab="ev">Události</button>
+  <button data-tab="set">Nastavení</button>
+</nav>
+<main>
+  <!-- DNES -->
+  <section id="tab-dnes">
+    <div class="row">
+      <button data-adv="-60">−1 h</button>
+      <button data-adv="10">+10 min</button>
+      <button data-adv="60">+1 h</button>
+      <button data-adv="480" title="Dlouhý odpočinek">+8 h</button>
+      <button id="toMorning">Do rána</button>
+      <button data-adv="1440">+1 den</button>
+      <button data-adv="-1440">−1 den</button>
+    </div>
+    <details id="setNowBox">
+      <summary>Nastavit datum a čas</summary>
+      <div class="row" id="setNowPicker"></div>
+      <div class="row"><input type="time" id="setNowTime" step="300"><button class="primary" id="setNowBtn">Nastavit</button></div>
+    </details>
+
+    <div class="card">
+      <h3>Počasí</h3>
+      <div class="row"><select id="region"></select></div>
+      <div id="wxNow"></div>
+      <details id="ovBox">
+        <summary>Upravit počasí dne</summary>
+        <div class="row">
+          <select id="ovSky"></select><select id="ovWind"></select>
+        </div>
+        <div class="row">min <input type="number" id="ovMin"> max <input type="number" id="ovMax"> °C</div>
+        <div class="row" style="display:block"><textarea id="ovNote" placeholder="Poznámka k počasí"></textarea></div>
+        <div class="row"><button class="primary" id="ovSave">Uložit</button><button id="ovClear">Vrátit generované</button></div>
+      </details>
+      <h3 style="margin-top:8px">Dalších 5 dní</h3>
+      <div class="forecast" id="forecast"></div>
+    </div>
+
+    <div class="card">
+      <h3>Selûne</h3>
+      <div id="moonNow"></div>
+    </div>
+
+    <div class="card">
+      <h3>Dnes a brzy</h3>
+      <div id="soonList"></div>
+    </div>
+  </section>
+
+  <!-- KALENDÁŘ -->
+  <section id="tab-kal" hidden>
+    <div class="cal-nav">
+      <button id="calPrev">‹</button>
+      <div class="title" id="calTitle"></div>
+      <button id="calNext">›</button>
+      <button id="calToday">Dnes</button>
+    </div>
+    <div id="calGrid"></div>
+    <div class="card" id="dayCard"></div>
+  </section>
+
+  <!-- UDÁLOSTI -->
+  <section id="tab-ev" hidden>
+    <div class="card">
+      <h3 id="evFormTitle">Nová událost</h3>
+      <div class="row" id="evPicker"></div>
+      <div class="row">
+        <select id="evKind"></select>
+        <input id="evTitle" placeholder="Název" style="flex:1;min-width:10em">
+      </div>
+      <div class="row" style="display:block"><textarea id="evNote" placeholder="Poznámka"></textarea></div>
+      <div class="row"><button class="primary" id="evSave">Uložit</button><button id="evCancel" hidden>Zrušit úpravu</button></div>
+    </div>
+    <div class="row small">
+      <label><input type="checkbox" data-kind-filter="sezeni" checked> Sezení</label>
+      <label><input type="checkbox" data-kind-filter="odehrano" checked> Odehráno</label>
+      <label><input type="checkbox" data-kind-filter="plan" checked> Plán</label>
+      <label><input type="checkbox" data-kind-filter="pozadi" checked> Mimo hráče</label>
+    </div>
+    <div class="card" id="evList"></div>
+  </section>
+
+  <!-- NASTAVENÍ -->
+  <section id="tab-set" hidden>
+    <div class="card">
+      <h3>Selûne – kalibrace fází</h3>
+      <div class="small muted" id="moonStatus"></div>
+      <div class="row"><button id="moonFullToday">Dnes je úplněk</button><button id="moonNewToday">Dnes je nov</button></div>
+      <details>
+        <summary>Jiné datum</summary>
+        <div class="row" id="moonPicker"></div>
+        <div class="row"><button id="moonFullAt">Tehdy byl úplněk</button><button id="moonNewAt">Tehdy byl nov</button></div>
+      </details>
+      <div class="small muted">Cyklus 30 dní 10,5 h (starší oficiální lore). Kalibrace platí od půlnoci zvoleného dne.</div>
+    </div>
+    <div class="card">
+      <h3>Počasí</h3>
+      <div class="row">Varianta počasí: <b id="seedVal"></b><button id="seedNext">Jiná varianta</button></div>
+      <div class="small muted">Jiná varianta přegeneruje počasí všech dní (kromě ručně upravených). Klima a délka dne jsou odhad, ne kánon.</div>
+    </div>
+    <div class="card">
+      <h3>Data</h3>
+      <div class="row"><button class="primary" id="exportBtn">Exportovat do souboru</button>
+        <label><button id="importBtn">Importovat ze souboru</button><input type="file" id="importFile" accept=".json,application/json" hidden></label></div>
+      <details id="dataTextBox"><summary>Export a import jako text</summary>
+        <textarea id="dataText" style="min-height:6em" placeholder="Sem vlož obsah exportovaného souboru"></textarea>
+        <div class="row"><button id="importTextBtn">Importovat z textu</button></div>
+      </details>
+      <div class="row"><button class="danger" id="resetBtn">Smazat vše</button></div>
+      <div class="small" id="dataMsg"></div>
+      <div class="small muted">Data se ukládají jen v tomto prohlížeči. V panelu DM Screenu a v samostatně otevřené stránce jsou to dvě oddělená úložiště – mezi nimi a do vaultu přenášej exportem a importem. Import nahradí současná data.</div>
+    </div>
+  </section>
+</main>
+
+<script src="harptos.js"></script>
 <script>
-  const frame = document.getElementById('frame');
-  const inFrame = window.self !== window.top;
-  frame.innerHTML = inFrame
-    ? '<span class="ok">✓ Běžím uvnitř jiné stránky (panel DM Screenu).</span>'
-    : 'Běžím jako samostatná stránka.';
+(function () {
+  'use strict';
+  const H = window.Harptos;
+  const KEY = 'harptos-kalendar-v1';
+  const KINDS = { sezeni: 'Sezení', odehrano: 'Odehráno', plan: 'Plán', pozadi: 'Mimo hráče' };
 
-  const storage = document.getElementById('storage');
-  const countEl = document.getElementById('count');
-  let store = null;
-  try { localStorage.setItem('hk-test', '1'); store = localStorage; storage.innerHTML = '<span class="ok">✓ Ukládání dat funguje.</span>'; }
-  catch (e) { storage.innerHTML = '<span class="bad">✗ Ukládání dat tady nefunguje.</span>'; }
+  // ---------- stav ----------
+  function defaults() {
+    return { v: 1, nowMin: H.adnFromMonthDay(1491, 'Mirtul', 13) * H.DAY_MIN + 14 * 60,
+      region: 'pobrezi', seed: 1, moonAnchor: null, events: [], overrides: {} };
+  }
+  function valid(s) {
+    return s && typeof s === 'object' && Number.isFinite(s.nowMin) && Array.isArray(s.events);
+  }
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (valid(s)) return Object.assign(defaults(), s); } catch (e) {}
+    return defaults();
+  }
+  let S = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
-  let n = 0;
-  try { n = parseInt(store?.getItem('hk-count') || '0', 10) || 0; } catch (e) {}
-  countEl.textContent = n;
-  document.getElementById('plus').onclick = () => {
-    n += 1; countEl.textContent = n;
-    try { store?.setItem('hk-count', String(n)); } catch (e) {}
-  };
+  const nowAdn = () => Math.floor(S.nowMin / H.DAY_MIN);
+  const nowMinOfDay = () => ((S.nowMin % H.DAY_MIN) + H.DAY_MIN) % H.DAY_MIN;
+  const anchor = () => (S.moonAnchor == null ? 0 : S.moonAnchor);
+  const wxFor = adn => H.weather(adn, S.region, S.seed, S.overrides[adn] || null);
+
+  // ---------- pomocníci ----------
+  const $ = id => document.getElementById(id);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+    return el;
+  }
+  function armed(btn, label, fn) {
+    if (btn.dataset.armed) { delete btn.dataset.armed; fn(); return; }
+    const orig = btn.textContent; btn.dataset.armed = '1'; btn.textContent = label; btn.classList.add('danger');
+    setTimeout(() => { if (btn.isConnected && btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = orig; } }, 4000);
+  }
+  function msg(text, bad) { const m = $('dataMsg'); m.textContent = text; m.style.color = bad ? 'var(--red)' : 'var(--green)'; }
+  function durText(min) {
+    min = Math.round(min); const hh = Math.floor(min / 60), mm = min % 60;
+    return hh ? `${hh} h ${mm} min` : `${mm} min`;
+  }
+  function shortDate(adn) {
+    const d = H.dateFromAdn(adn);
+    return d.type === 'month' ? `${d.day}. ${d.name.slice(0, 3)}` : d.name.split(' ').slice(-1)[0];
+  }
+
+  // Výběr data: den / měsíc nebo svátek / rok
+  function datePicker(container, adn) {
+    const day = h('input', { type: 'number', min: 1, max: 30 });
+    const seg = h('select');
+    const year = h('input', { type: 'number', style: 'width:5.5em' });
+    container.replaceChildren(day, seg, year, h('span', { class: 'muted' }, 'DR'));
+    function fillSegs(y, keepName) {
+      seg.replaceChildren(...H.segments(y).map((s, i) => h('option', { value: i }, s.type === 'month' ? s.name : `★ ${s.name}`)));
+      if (keepName) { const i = H.segments(y).findIndex(s => s.name === keepName); seg.value = i >= 0 ? i : 0; }
+      sync();
+    }
+    function sync() { const s = H.segments(+year.value)[+seg.value]; day.disabled = !s || s.type !== 'month'; }
+    year.addEventListener('change', () => { const name = H.segments(+year.value || 1)[+seg.value]?.name; fillSegs(+year.value, name); });
+    seg.addEventListener('change', sync);
+    function set(a) { const d = H.dateFromAdn(a); year.value = d.year; fillSegs(d.year); seg.value = d.segIndex; day.value = d.day || 1; sync(); }
+    function get() {
+      const y = Math.max(1, Math.floor(+year.value || 1)), i = +seg.value, s = H.segments(y)[i];
+      const dd = Math.min(30, Math.max(1, Math.floor(+day.value || 1)));
+      return H.adnFromDate(y, i, s && s.type === 'month' ? dd : 1);
+    }
+    set(adn);
+    return { get, set };
+  }
+
+  // ---------- horní lišta ----------
+  function renderTop() {
+    const adn = nowAdn(), d = H.dateFromAdn(adn), m = nowMinOfDay();
+    $('topDate').textContent = H.formatDate(d);
+    const yn = H.YEAR_NAMES[d.year];
+    $('topSub').textContent = [H.tendayLabel(d), H.season(adn), yn].filter(Boolean).join(' · ');
+    $('topClock').textContent = H.formatTime(m);
+    const sun = H.sunTimes(adn);
+    let t;
+    if (m < sun.sunrise) t = `noc · východ v ${H.formatTime(sun.sunrise)} (za ${durText(sun.sunrise - m)})`;
+    else if (m < sun.sunset) t = `den · západ v ${H.formatTime(sun.sunset)} (za ${durText(sun.sunset - m)})`;
+    else t = `noc · východ zítra v ${H.formatTime(H.sunTimes(adn + 1).sunrise)}`;
+    $('topSun').textContent = t;
+  }
+
+  // ---------- Dnes ----------
+  function wxBlock(w, minOfDay) {
+    if (w.underground) return h('div', { class: 'muted' }, 'Pod zemí – počasí se neřeší. Nahoře běží dál, přepni kraj, až vylezou.');
+    const now = minOfDay == null ? null : H.tempAt(w, minOfDay);
+    return h('div', null,
+      h('div', { class: 'wx-main' },
+        h('div', { class: 'wx-icon' }, w.icon),
+        h('div', { class: 'wx-text' },
+          h('b', null, `${w.skyLabel}, ${w.windLabel}`),
+          h('div', { class: 'muted' }, (now != null ? `teď ${now} °C · ` : '') + `den ${w.tMin} až ${w.tMax} °C` + (w.overridden ? ' · upraveno ručně' : '')))),
+      w.note ? h('div', { class: 'small', style: 'margin-top:4px' }, w.note) : null,
+      w.effects.length ? h('ul', { class: 'effects' }, w.effects.map(e => h('li', null, e))) : null);
+  }
+
+  function renderToday() {
+    const adn = nowAdn(), w = wxFor(adn);
+    $('wxNow').replaceChildren(wxBlock(w, nowMinOfDay()));
+    $('ovBox').hidden = !!w.underground;
+    // formulář úprav
+    const ov = S.overrides[adn] || {};
+    $('ovSky').value = ov.sky || ''; $('ovWind').value = ov.wind || '';
+    $('ovMin').value = Number.isFinite(ov.tMin) ? ov.tMin : (w.underground ? '' : w.tMin);
+    $('ovMax').value = Number.isFinite(ov.tMax) ? ov.tMax : (w.underground ? '' : w.tMax);
+    $('ovNote').value = ov.note || '';
+    // předpověď
+    $('forecast').replaceChildren(...[1, 2, 3, 4, 5].map(i => {
+      const f = wxFor(adn + i);
+      return h('div', { class: 'fc', title: f.underground ? '' : `${f.skyLabel}, ${f.windLabel}` },
+        h('div', null, shortDate(adn + i)),
+        h('div', { class: 'ic' }, f.underground ? '–' : f.icon),
+        h('div', { class: 'muted' }, f.underground ? '' : `${f.tMin}…${f.tMax}°`));
+    }));
+    // Selûne
+    const mo = H.moon(S.nowMin / H.DAY_MIN, anchor());
+    $('moonNow').replaceChildren(
+      h('div', null, h('span', { style: 'font-size:20px' }, mo.icon), ' ', h('b', null, mo.name),
+        S.moonAnchor == null ? h('span', { class: 'muted small' }, ' (nekalibrováno – viz Nastavení)') : null),
+      h('div', { class: 'muted small' }, `úplněk za ${mo.daysToFull.toFixed(1)} dne · nov za ${mo.daysToNew.toFixed(1)} dne`));
+    // události
+    const soon = S.events.filter(e => e.adn >= adn && e.adn <= adn + 30).sort((a, b) => a.adn - b.adn);
+    $('soonList').replaceChildren(...(soon.length ? soon.map(e => evItem(e, false)) : [h('div', { class: 'muted' }, 'Nic v příštích 30 dnech.')]));
+  }
+
+  // ---------- Kalendář ----------
+  let view = null, selAdn = null;
+  function setViewTo(adn) { const d = H.dateFromAdn(adn); view = { year: d.year, seg: d.segIndex }; }
+  function stepView(dir) {
+    let { year, seg } = view; seg += dir;
+    if (seg < 0) { year--; seg = H.segments(year).length - 1; }
+    else if (seg >= H.segments(year).length) { year++; seg = 0; }
+    view = { year, seg };
+  }
+  function eventsOn(adn) { return S.events.filter(e => e.adn === adn); }
+  function dotsFor(adn) {
+    const ev = eventsOn(adn);
+    return ev.length ? h('div', { class: 'dots' }, [...new Set(ev.map(e => e.kind))].map(k => h('span', { class: `dot k-${k}` }))) : null;
+  }
+  function renderCalendar() {
+    if (!view) setViewTo(nowAdn());
+    if (selAdn == null) selAdn = nowAdn();
+    const s = H.segments(view.year)[view.seg];
+    $('calTitle').textContent = s.type === 'month' ? `${s.name} ${view.year} DR` : `★ ${s.name} ${view.year} DR`;
+    const today = nowAdn();
+    let grid;
+    if (s.type === 'month') {
+      grid = h('div', { class: 'grid' },
+        [...Array(10)].map((_, i) => h('div', { class: 'hd' }, `${i + 1}.`)),
+        [...Array(30)].map((_, i) => {
+          const adn = H.adnFromDate(view.year, view.seg, i + 1);
+          return h('div', { class: 'cell' + (adn === today ? ' today' : '') + (adn === selAdn ? ' sel' : ''),
+            onclick: () => { selAdn = adn; renderCalendar(); } }, String(i + 1), dotsFor(adn));
+        }));
+    } else {
+      const adn = H.adnFromDate(view.year, view.seg, 1);
+      grid = h('div', { class: 'cell festival-cell' + (adn === today ? ' today' : '') + (adn === selAdn ? ' sel' : ''),
+        onclick: () => { selAdn = adn; renderCalendar(); } },
+        `★ ${s.name}`, h('div', { class: 'small muted' }, s.leap ? 'přestupný svátek, jednou za čtyři roky' : 'svátek mimo měsíce i desetidení'), dotsFor(adn));
+    }
+    $('calGrid').replaceChildren(grid);
+    // detail dne
+    const d = H.dateFromAdn(selAdn), w = wxFor(selAdn), mo = H.moon(selAdn + 0.5, anchor());
+    const ev = eventsOn(selAdn);
+    $('dayCard').replaceChildren(
+      h('div', { class: 'date-big', style: 'font-size:16px' }, H.formatDate(d)),
+      h('div', { class: 'muted small' }, [H.tendayLabel(d), H.season(selAdn), selAdn === today ? 'dnes' : (selAdn < today ? `před ${today - selAdn} dny` : `za ${selAdn - today} dní`)].join(' · ')),
+      h('div', { style: 'margin-top:6px' }, wxBlock(w, null)),
+      h('div', { class: 'small', style: 'margin-top:6px' }, `${mo.icon} ${mo.name}` + (S.moonAnchor == null ? ' (nekalibrováno)' : '')),
+      h('div', { style: 'margin-top:6px' }, ev.length ? ev.map(e => evItem(e, true)) : h('div', { class: 'muted small' }, 'Žádné události.')),
+      h('div', { class: 'row' },
+        selAdn !== today ? h('button', { onclick: () => { S.nowMin = selAdn * H.DAY_MIN + nowMinOfDay(); commit(); } }, 'Nastavit jako dnešek') : null,
+        h('button', { onclick: () => { startNewEvent(selAdn); showTab('ev'); } }, '+ Událost sem')));
+  }
+
+  // ---------- Události ----------
+  let editId = null, evPick = null;
+  function evItem(e, withActs) {
+    const today = nowAdn();
+    return h('div', { class: 'ev' + (e.adn < today ? ' past' : '') },
+      h('div', null, h('span', { class: `badge k-${e.kind}` }, KINDS[e.kind] || e.kind), ' ',
+        h('span', { class: 'muted small' }, H.formatDate(H.dateFromAdn(e.adn))), ' ', h('span', { class: 't' }, e.title)),
+      e.note ? h('div', { class: 'n' }, e.note) : null,
+      withActs ? h('div', { class: 'acts' },
+        h('button', { class: 'small', onclick: () => { editEvent(e.id); showTab('ev'); } }, 'Upravit'),
+        h('button', { class: 'small', onclick: () => { setViewTo(e.adn); selAdn = e.adn; showTab('kal'); } }, 'V kalendáři'),
+        h('button', { class: 'small danger', onclick: ev => armed(ev.currentTarget, 'Opravdu smazat?', () => { S.events = S.events.filter(x => x.id !== e.id); commit(); }) }, 'Smazat')) : null);
+  }
+  function startNewEvent(adn) {
+    editId = null; evPick.set(adn); $('evKind').value = 'plan'; $('evTitle').value = ''; $('evNote').value = '';
+    $('evFormTitle').textContent = 'Nová událost'; $('evCancel').hidden = true;
+  }
+  function editEvent(id) {
+    const e = S.events.find(x => x.id === id); if (!e) return;
+    editId = id; evPick.set(e.adn); $('evKind').value = e.kind; $('evTitle').value = e.title; $('evNote').value = e.note || '';
+    $('evFormTitle').textContent = 'Upravit událost'; $('evCancel').hidden = false;
+  }
+  function renderEvents() {
+    const on = new Set([...document.querySelectorAll('[data-kind-filter]')].filter(c => c.checked).map(c => c.dataset.kindFilter));
+    const list = S.events.filter(e => on.has(e.kind)).sort((a, b) => a.adn - b.adn);
+    const today = nowAdn(), out = [];
+    let marked = false;
+    for (const e of list) {
+      if (!marked && e.adn >= today) { out.push(h('div', { class: 'tl-now' }, `dnes – ${H.formatDate(H.dateFromAdn(today))}`)); marked = true; }
+      out.push(evItem(e, true));
+    }
+    if (!marked && list.length) out.push(h('div', { class: 'tl-now' }, `dnes – ${H.formatDate(H.dateFromAdn(today))}`));
+    $('evList').replaceChildren(...(out.length ? out : [h('div', { class: 'muted' }, 'Zatím žádné události.')]));
+  }
+
+  // ---------- Nastavení ----------
+  let moonPick = null;
+  function renderSettings() {
+    $('seedVal').textContent = S.seed;
+    if (S.moonAnchor == null) $('moonStatus').textContent = 'Fáze zatím nejsou kalibrované – ukazují se od nezávazného výchozího bodu.';
+    else $('moonStatus').textContent = `Kalibrováno: úplněk ${H.formatDate(H.dateFromAdn(Math.floor(S.moonAnchor)))}.`;
+  }
+
+  // ---------- společné ----------
+  function renderAll() { renderTop(); renderToday(); renderCalendar(); renderEvents(); renderSettings(); }
+  function commit() { save(); renderAll(); }
+  function showTab(name) {
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    for (const t of ['dnes', 'kal', 'ev', 'set']) $('tab-' + t).hidden = t !== name;
+    if (name === 'kal') renderCalendar();
+  }
+
+  // ---------- inicializace ----------
+  $('region').replaceChildren(...Object.entries(H.REGIONS).map(([k, r]) => h('option', { value: k }, r.name)));
+  $('region').value = S.region;
+  $('region').addEventListener('change', e => { S.region = e.target.value; commit(); });
+  $('ovSky').replaceChildren(h('option', { value: '' }, 'obloha: generovaná'), ...Object.entries(H.SKY).map(([k, s]) => h('option', { value: k }, `${s.icon} ${s.label}`)));
+  $('ovWind').replaceChildren(h('option', { value: '' }, 'vítr: generovaný'), ...Object.entries(H.WIND).map(([k, s]) => h('option', { value: k }, s.label)));
+  $('evKind').replaceChildren(...Object.entries(KINDS).map(([k, v]) => h('option', { value: k }, v)));
+
+  document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  function followNow() { setViewTo(nowAdn()); selAdn = nowAdn(); }
+  document.querySelectorAll('[data-adv]').forEach(b => b.addEventListener('click', () => { S.nowMin += +b.dataset.adv; followNow(); commit(); }));
+  $('toMorning').addEventListener('click', () => {
+    const adn = nowAdn(), m = nowMinOfDay(), sr = H.sunTimes(adn).sunrise;
+    S.nowMin = m < sr ? adn * H.DAY_MIN + sr : (adn + 1) * H.DAY_MIN + H.sunTimes(adn + 1).sunrise;
+    followNow(); commit();
+  });
+
+  const nowPick = datePicker($('setNowPicker'), nowAdn());
+  $('setNowBox').addEventListener('toggle', () => { nowPick.set(nowAdn()); $('setNowTime').value = H.formatTime(nowMinOfDay()); });
+  $('setNowBtn').addEventListener('click', () => {
+    const [hh, mm] = ($('setNowTime').value || '00:00').split(':').map(Number);
+    S.nowMin = nowPick.get() * H.DAY_MIN + (hh || 0) * 60 + (mm || 0);
+    setViewTo(nowAdn()); selAdn = nowAdn(); commit();
+  });
+
+  $('ovSave').addEventListener('click', () => {
+    const o = {}; const sky = $('ovSky').value, wind = $('ovWind').value;
+    if (sky) o.sky = sky; if (wind) o.wind = wind;
+    const a = parseInt($('ovMin').value, 10), b = parseInt($('ovMax').value, 10);
+    const g = H.weather(nowAdn(), S.region, S.seed).generated || {};
+    if (Number.isFinite(a) && a !== g.tMin) o.tMin = a;
+    if (Number.isFinite(b) && b !== g.tMax) o.tMax = b;
+    if ($('ovNote').value.trim()) o.note = $('ovNote').value.trim();
+    if (Object.keys(o).length) S.overrides[nowAdn()] = o; else delete S.overrides[nowAdn()];
+    commit();
+  });
+  $('ovClear').addEventListener('click', () => { delete S.overrides[nowAdn()]; commit(); });
+
+  $('calPrev').addEventListener('click', () => { stepView(-1); renderCalendar(); });
+  $('calNext').addEventListener('click', () => { stepView(1); renderCalendar(); });
+  $('calToday').addEventListener('click', () => { setViewTo(nowAdn()); selAdn = nowAdn(); renderCalendar(); });
+
+  evPick = datePicker($('evPicker'), nowAdn());
+  $('evSave').addEventListener('click', () => {
+    const title = $('evTitle').value.trim();
+    if (!title) { $('evTitle').focus(); return; }
+    const data = { adn: evPick.get(), kind: $('evKind').value, title, note: $('evNote').value.trim() };
+    if (editId) Object.assign(S.events.find(x => x.id === editId), data);
+    else S.events.push(Object.assign({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, data));
+    startNewEvent(data.adn); commit();
+  });
+  $('evCancel').addEventListener('click', () => startNewEvent(nowAdn()));
+  document.querySelectorAll('[data-kind-filter]').forEach(c => c.addEventListener('change', renderEvents));
+
+  moonPick = datePicker($('moonPicker'), nowAdn());
+  $('moonFullToday').addEventListener('click', () => { S.moonAnchor = nowAdn(); commit(); });
+  $('moonNewToday').addEventListener('click', () => { S.moonAnchor = nowAdn() - H.SYNODIC / 2; commit(); });
+  $('moonFullAt').addEventListener('click', () => { S.moonAnchor = moonPick.get(); commit(); });
+  $('moonNewAt').addEventListener('click', () => { S.moonAnchor = moonPick.get() - H.SYNODIC / 2; commit(); });
+
+  $('seedNext').addEventListener('click', () => { S.seed += 1; commit(); });
+
+  $('exportBtn').addEventListener('click', () => {
+    const d = H.dateFromAdn(nowAdn());
+    const blob = new Blob([JSON.stringify(Object.assign({ app: 'harptos-kalendar' }, S), null, 2)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `harptos-kalendar ${d.year} ${d.name}${d.day ? ' ' + d.day : ''}.json` });
+    document.body.append(a); a.click(); a.remove();
+    $('dataText').value = JSON.stringify(S); $('dataTextBox').open = true;
+    msg('Export hotový. Kdyby se soubor nestáhl, zkopíruj text z pole níže.');
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  function importText(text) {
+    try {
+      const s = JSON.parse(text);
+      if (!valid(s)) throw new Error('nemá očekávanou strukturu');
+      S = Object.assign(defaults(), s); delete S.app;
+      setViewTo(nowAdn()); selAdn = nowAdn(); $('region').value = S.region; commit();
+      msg(`Importováno: ${S.events.length} událostí, datum ${H.formatDate(H.dateFromAdn(nowAdn()))}.`);
+    } catch (err) { msg('Import se nepovedl: ' + err.message, true); }
+  }
+  $('importFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (f) importText(await f.text()); e.target.value = '';
+  });
+  $('importTextBtn').addEventListener('click', ev => armed(ev.currentTarget, 'Opravdu nahradit data?', () => importText($('dataText').value)));
+  $('resetBtn').addEventListener('click', ev => armed(ev.currentTarget, 'Opravdu smazat vše?', () => {
+    S = defaults(); setViewTo(nowAdn()); selAdn = nowAdn(); $('region').value = S.region; commit(); msg('Data smazána.');
+  }));
+
+  startNewEvent(nowAdn());
+  renderAll();
+})();
 </script>
 </body>
 </html>
