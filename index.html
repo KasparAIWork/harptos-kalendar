@@ -121,7 +121,8 @@
         <summary>Přidat účinek</summary>
         <div class="row">
           <input id="fxWhat" list="fxPresets" placeholder="Co (kouzlo, lektvar, pochodeň…)" style="flex:2;min-width:10em">
-          <input id="fxWho" list="fxWhoList" placeholder="Kdo" style="flex:1;min-width:6em">
+          <select id="fxWho" style="flex:1;min-width:6em"></select>
+          <input id="fxWhoOther" list="fxWhoList" placeholder="Kdo (jiný)" style="flex:1;min-width:6em" hidden>
         </div>
         <div class="row">
           <select id="fxUntil">
@@ -206,6 +207,12 @@
   <!-- NASTAVENÍ -->
   <section id="tab-set" hidden>
     <div class="card">
+      <h3>Družina</h3>
+      <div id="playerList"></div>
+      <div class="row"><input id="playerName" placeholder="Jméno postavy" style="flex:1;min-width:8em"><button class="primary" id="playerAdd">Přidat</button></div>
+      <div class="small muted">Postavy se nabízejí v seznamu „Kdo“ u účinků.</div>
+    </div>
+    <div class="card">
       <h3>Automatické ukládání na GitHub</h3>
       <div class="row">Repo <input id="syRepo" style="flex:1;min-width:12em" placeholder="KasparAIWork/harptos-kalendar-data"></div>
       <div class="row">Soubor <input id="syPath" style="flex:1;min-width:8em" placeholder="PaB.json"></div>
@@ -257,7 +264,7 @@
   // ---------- stav ----------
   function defaults() {
     return { v: 1, nowMin: H.adnFromMonthDay(1491, 'Mirtul', 13) * H.DAY_MIN + 14 * 60,
-      region: 'pobrezi', seed: 1, moonAnchor: null, events: [], overrides: {}, effects: [], expired: [] };
+      region: 'pobrezi', seed: 1, moonAnchor: null, events: [], overrides: {}, effects: [], expired: [], players: [] };
   }
   function valid(s) {
     return s && typeof s === 'object' && Number.isFinite(s.nowMin) && Array.isArray(s.events);
@@ -478,7 +485,7 @@
   }
 
   // ---------- společné ----------
-  function renderAll() { renderTop(); renderAlerts(); renderToday(); renderEffects(); renderCalendar(); renderEvents(); renderSettings(); }
+  function renderAll() { renderTop(); renderAlerts(); renderToday(); renderEffects(); renderPlayers(); renderCalendar(); renderEvents(); renderSettings(); }
   function commit() { save(); renderAll(); }
   function showTab(name) {
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
@@ -537,6 +544,18 @@
       } }, 'Vrátit'))));
     const who = [...new Set([...S.effects, ...past].map(f => f.who).filter(Boolean))];
     $('fxWhoList').replaceChildren(...who.map(w => h('option', { value: w })));
+  }
+  function renderPlayers() {
+    const players = S.players || [];
+    $('playerList').replaceChildren(...(players.length ? players.map((name, i) => h('div', { class: 'fx' },
+      h('div', { class: 'what' }, name),
+      h('button', { class: 'small', disabled: i === 0, title: 'Posunout výš', onclick: () => { [players[i - 1], players[i]] = [players[i], players[i - 1]]; commit(); } }, '↑'),
+      h('button', { class: 'small danger', onclick: ev => armed(ev.currentTarget, 'Opravdu?', () => { S.players = players.filter(x => x !== name); commit(); }) }, 'Odebrat')))
+      : [h('div', { class: 'muted small' }, 'Zatím nikdo.')]));
+    const sel = $('fxWho'), keep = sel.value;
+    sel.replaceChildren(h('option', { value: '' }, 'kdo: nikdo konkrétní'), ...players.map(n => h('option', { value: n }, n)), h('option', { value: '__other' }, 'jiný…'));
+    sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
+    $('fxWhoOther').hidden = sel.value !== '__other';
   }
   function renderAlerts() {
     const fresh = (S.expired || []).filter(f => !f.seen);
@@ -735,10 +754,21 @@
     if (!what) { $('fxWhat').focus(); return; }
     const until = $('fxUntil').value || null;
     const dur = Math.max(1, (parseInt($('fxH').value, 10) || 0) * 60 + (parseInt($('fxM').value, 10) || 0));
-    S.effects.push({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), what, who: $('fxWho').value.trim(),
+    const who = $('fxWho').value === '__other' ? $('fxWhoOther').value.trim() : $('fxWho').value;
+    S.effects.push({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), what, who,
       startMin: S.nowMin, endMin: until ? null : S.nowMin + dur, until, conc: $('fxConc').checked });
     $('fxWhat').value = ''; $('fxConc').checked = false; commit();
   });
+  $('fxWho').addEventListener('change', () => { $('fxWhoOther').hidden = $('fxWho').value !== '__other'; if (!$('fxWhoOther').hidden) $('fxWhoOther').focus(); });
+  function addPlayer() {
+    const name = $('playerName').value.trim();
+    if (!name) { $('playerName').focus(); return; }
+    S.players = S.players || [];
+    if (!S.players.includes(name)) S.players.push(name);
+    $('playerName').value = ''; commit();
+  }
+  $('playerAdd').addEventListener('click', addPlayer);
+  $('playerName').addEventListener('keydown', e => { if (e.key === 'Enter') addPlayer(); });
   $('alertOk').addEventListener('click', () => { (S.expired || []).forEach(f => { f.seen = true; }); commit(); });
 
   fillSyncForm();
