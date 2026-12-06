@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harptos kalendář – test vložení</title>
+<style>
+  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, sans-serif; background: #222; color: #ddd; }
+  h1 { font-size: 18px; margin: 0 0 12px; color: #e0c38c; }
+  .row { margin: 6px 0; }
+  .ok { color: #7fd17f; } .bad { color: #e07b7b; }
+  button { background: #333; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Harptos kalendář – test vložení</h1>
+<div class="row" id="frame"></div>
+<div class="row" id="storage"></div>
+<div class="row">Počítadlo (má přežít obnovení stránky): <b id="count">–</b> <button id="plus">+1</button></div>
+<script>
+  const frame = document.getElementById('frame');
+  const inFrame = window.self !== window.top;
+  frame.innerHTML = inFrame
+    ? '<span class="ok">✓ Běžím uvnitř jiné stránky (panel DM Screenu).</span>'
+    : 'Běžím jako samostatná stránka.';
+
+  const storage = document.getElementById('storage');
+  const countEl = document.getElementById('count');
+  let store = null;
+  try { localStorage.setItem('hk-test', '1'); store = localStorage; storage.innerHTML = '<span class="ok">✓ Ukládání dat funguje.</span>'; }
+  catch (e) { storage.innerHTML = '<span class="bad">✗ Ukládání dat tady nefunguje.</span>'; }
+
+  let n = 0;
+  try { n = parseInt(store?.getItem('hk-count') || '0', 10) || 0; } catch (e) {}
+  countEl.textContent = n;
+  document.getElementById('plus').onclick = () => {
+    n += 1; countEl.textContent = n;
+    try { store?.setItem('hk-count', String(n)); } catch (e) {}
+  };
+</script>
+</body>
+</html>
