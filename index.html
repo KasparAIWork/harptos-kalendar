@@ -74,7 +74,7 @@
 <header class="top">
   <div class="date-big" id="topDate"></div>
   <div class="date-sub" id="topSub"></div>
-  <div class="row" style="margin-bottom:0"><span class="clock" id="topClock"></span><span class="muted small" id="topSun"></span></div>
+  <div class="row" style="margin-bottom:0"><span class="clock" id="topClock"></span><span class="muted small" id="topSun"></span><span class="small" id="syncStatus" style="margin-left:auto"></span></div>
 </header>
 <nav class="tabs">
   <button data-tab="dnes" class="on">Dnes</button>
@@ -164,6 +164,15 @@
   <!-- NASTAVENÍ -->
   <section id="tab-set" hidden>
     <div class="card">
+      <h3>Automatické ukládání na GitHub</h3>
+      <div class="row">Repo <input id="syRepo" style="flex:1;min-width:12em" placeholder="KasparAIWork/harptos-kalendar-data"></div>
+      <div class="row">Soubor <input id="syPath" style="flex:1;min-width:8em" placeholder="PaB.json"></div>
+      <div class="row">Token <input id="syToken" type="password" style="flex:1;min-width:12em" autocomplete="off" placeholder="github_pat_…"></div>
+      <div class="row"><button class="primary" id="syConnect">Připojit</button><button id="syDisconnect">Odpojit</button><button id="syNow">Načíst teď</button></div>
+      <div class="small" id="syMsg"></div>
+      <div class="small muted">Každá změna se za pár vteřin uloží do souboru v repu a při otevření nebo přepnutí do okna se načte nejnovější stav. Token zůstává jen v tomto prohlížeči a do exportu nejde. Stačí token s přístupem k jedinému repu a oprávněním Contents: Read and write.</div>
+    </div>
+    <div class="card">
       <h3>Selûne – kalibrace fází</h3>
       <div class="small muted" id="moonStatus"></div>
       <div class="row"><button id="moonFullToday">Dnes je úplněk</button><button id="moonNewToday">Dnes je nov</button></div>
@@ -215,7 +224,8 @@
     return defaults();
   }
   let S = load();
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save() { S.savedAt = Date.now(); saveLocal(); schedulePush(); }
 
   const nowAdn = () => Math.floor(S.nowMin / H.DAY_MIN);
   const nowMinOfDay = () => ((S.nowMin % H.DAY_MIN) + H.DAY_MIN) % H.DAY_MIN;
@@ -433,6 +443,95 @@
     if (name === 'kal') renderCalendar();
   }
 
+  // ---------- synchronizace s GitHubem ----------
+  const SYNC_KEY = 'harptos-kalendar-sync';
+  let SY = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } })();
+  function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) {} }
+  const syncOn = () => !!(SY.token && SY.repo && SY.path);
+  let pushTimer = null, busy = false, changes = 0, pushed = 0;
+  const dirty = () => changes !== pushed;
+  const clock = () => { const d = new Date(); return `${H.pad(d.getHours())}:${H.pad(d.getMinutes())}`; };
+  function setStatus(text, kind) {
+    const color = kind === 'ok' ? 'var(--green)' : kind === 'bad' ? 'var(--red)' : 'var(--muted)';
+    for (const id of ['syncStatus', 'syMsg']) { const el = $(id); if (el) { el.textContent = text ? (id === 'syncStatus' ? '☁ ' : '') + text : ''; el.style.color = color; } }
+  }
+  const b64enc = s => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
+  const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  const apiUrl = () => `https://api.github.com/repos/${SY.repo.split('/').map(encodeURIComponent).join('/')}/contents/${SY.path.split('/').map(encodeURIComponent).join('/')}`;
+  async function gh(method, body) {
+    const r = await fetch(apiUrl(), { method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+      headers: Object.assign({ Authorization: `Bearer ${SY.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}) });
+    let data = null; try { data = await r.json(); } catch (e) {}
+    return { status: r.status, data };
+  }
+  function errText(r) {
+    if (r.status === 401) return 'neplatný nebo prošlý token';
+    if (r.status === 403) return 'token nemá oprávnění (Contents: Read and write)';
+    if (r.status === 404) return 'repo nenalezeno, nebo k němu token nemá přístup';
+    return `chyba ${r.status}` + (r.data && r.data.message ? `: ${r.data.message}` : '');
+  }
+  function adopt(remote) {
+    S = Object.assign(defaults(), remote); delete S.app; saveLocal();
+    setViewTo(nowAdn()); selAdn = nowAdn(); $('region').value = S.region; renderAll();
+  }
+  function schedulePush() {
+    if (!syncOn()) return;
+    changes++; setStatus('neuloženo…');
+    clearTimeout(pushTimer); pushTimer = setTimeout(push, 4000);
+  }
+  async function pull() {
+    if (!syncOn() || busy || dirty()) return;
+    busy = true; setStatus('načítám…');
+    try {
+      const r = await gh('GET');
+      if (r.status === 404 && !SY.sha) {
+        // soubor ještě neexistuje → nahrát současný stav (když je repo nedostupné, PUT ohlásí chybu)
+        busy = false; changes++; await push(); return;
+      }
+      if (r.status !== 200) throw new Error(errText(r));
+      const remote = JSON.parse(b64dec(r.data.content));
+      SY.sha = r.data.sha; saveSync();
+      if (valid(remote) && (remote.savedAt || 0) > (S.savedAt || 0)) adopt(remote);
+      setStatus('synchronizováno ' + clock(), 'ok');
+    } catch (e) { setStatus('⚠ ' + e.message, 'bad'); }
+    busy = false;
+  }
+  async function push() {
+    clearTimeout(pushTimer);
+    if (!syncOn()) return;
+    if (busy) { pushTimer = setTimeout(push, 1500); return; }
+    busy = true; setStatus('ukládám…');
+    const target = changes;
+    try {
+      const d = H.dateFromAdn(nowAdn());
+      const body = { message: `Kalendář: ${H.formatDate(d)}, ${H.formatTime(nowMinOfDay())}`,
+        content: b64enc(JSON.stringify(Object.assign({ app: 'harptos-kalendar' }, S), null, 2)) };
+      if (SY.sha) body.sha = SY.sha;
+      let r = await gh('PUT', body);
+      if (r.status === 409 || r.status === 422) {
+        // soubor mezitím uložilo jiné zařízení
+        const g = await gh('GET');
+        if (g.status !== 200) throw new Error(errText(g));
+        SY.sha = g.data.sha; saveSync();
+        const remote = JSON.parse(b64dec(g.data.content));
+        if (valid(remote) && (remote.savedAt || 0) > (S.savedAt || 0)) {
+          adopt(remote); pushed = changes; busy = false;
+          setStatus('⚠ jinde byla novější data – načetl jsem je, poslední změnu zopakuj', 'bad'); return;
+        }
+        body.sha = SY.sha; r = await gh('PUT', body);
+      }
+      if (r.status !== 200 && r.status !== 201) throw new Error(errText(r));
+      SY.sha = r.data.content.sha; saveSync(); pushed = target;
+      setStatus(dirty() ? 'neuloženo…' : 'uloženo ' + clock(), dirty() ? null : 'ok');
+    } catch (e) { setStatus('⚠ neuloženo: ' + e.message, 'bad'); pushTimer = setTimeout(push, 30000); }
+    busy = false;
+  }
+  function fillSyncForm() {
+    $('syRepo').value = SY.repo || 'KasparAIWork/harptos-kalendar-data';
+    $('syPath').value = SY.path || 'PaB.json';
+    $('syToken').value = ''; $('syToken').placeholder = SY.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…';
+  }
+
   // ---------- inicializace ----------
   $('region').replaceChildren(...Object.entries(H.REGIONS).map(([k, r]) => h('option', { value: k }, r.name)));
   $('region').value = S.region;
@@ -521,8 +620,24 @@
     S = defaults(); setViewTo(nowAdn()); selAdn = nowAdn(); $('region').value = S.region; commit(); msg('Data smazána.');
   }));
 
+  fillSyncForm();
+  $('syConnect').addEventListener('click', () => {
+    const repo = $('syRepo').value.trim(), path = $('syPath').value.trim().replace(/^\/+/, ''), token = $('syToken').value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { setStatus('⚠ repo zadej jako vlastník/název', 'bad'); return; }
+    if (!path) { setStatus('⚠ zadej název souboru', 'bad'); return; }
+    if (!token && !SY.token) { setStatus('⚠ vlož token', 'bad'); return; }
+    const changed = repo !== SY.repo || path !== SY.path;
+    SY = { repo, path, token: token || SY.token, sha: changed ? null : SY.sha }; saveSync(); fillSyncForm();
+    changes = pushed; pull();
+  });
+  $('syDisconnect').addEventListener('click', () => { clearTimeout(pushTimer); SY = {}; saveSync(); fillSyncForm(); setStatus(''); });
+  $('syNow').addEventListener('click', () => { if (dirty()) push(); else pull(); });
+  window.addEventListener('focus', () => pull());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); else if (dirty()) push(); });
+
   startNewEvent(nowAdn());
   renderAll();
+  if (syncOn()) pull();
 })();
 </script>
 </body>

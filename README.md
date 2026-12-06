@@ -16,8 +16,13 @@ Dá se vložit jako panel do DM Screenu v 5etools (menu **+** → Embed, vložit
 - **Export a import** do souboru nebo jako text.
 
 ## Data
-Všechno se ukládá jen v prohlížeči (localStorage). V tomto repozitáři je jen kód – žádná data kampaně.
-V panelu DM Screenu a v samostatně otevřené stránce jsou dvě oddělená úložiště. Mezi nimi a do soukromého vaultu se data přenášejí exportem a importem. Import nahradí současná data.
+V tomto repozitáři je jen kód – žádná data kampaně.
+
+**Automatické ukládání na GitHub (doporučeno):** v Nastavení se zadá soukromé repo, název souboru a token. Každá změna se za pár vteřin uloží do souboru v repu (každé uložení = commit, historie slouží jako záloha) a při otevření stránky nebo návratu do okna se načte nejnovější stav. Panel v DM Screenu, samostatná stránka i mobil tak mají stejná data. Když je kalendář otevřený na dvou místech zároveň a změní se na obou, platí novější změna.
+
+Token stačí jemně omezený (fine-grained): přístup jen k jednomu repu, oprávnění Contents: Read and write. Ukládá se jen v prohlížeči, do exportu nejde. Zadává se zvlášť v každém prohlížeči (panel v DM Screenu má vlastní úložiště).
+
+**Bez GitHubu** se data drží jen v prohlížeči (localStorage) a přenášejí se exportem a importem. Import nahradí současná data.
 
 ## Co je kánon a co odhad
 - **Kánon FR:** stavba kalendáře (měsíce, svátky, desetidení, Shieldmeet), pojmenované roky 1485–1493 (ověřeno v datech Storm King's Thunder), cyklus Selûne zhruba 30 dní 10,5 h (starší oficiální lore).
