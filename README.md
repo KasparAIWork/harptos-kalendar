@@ -8,7 +8,9 @@ Dá se vložit jako panel do DM Screenu v 5etools (menu **+** → Embed, vložit
 
 ## Co umí
 - **Harptos podle kánonu:** 12 měsíců po 30 dnech, pět svátků mimo měsíce i desetidení, Shieldmeet po Midsummeru v letech dělitelných čtyřmi. Datum ve tvaru „13. Mirtul 1491 DR · 2. desetidení, 3. den“ a pojmenovaný rok.
-- **Čas:** posun o 10 min, hodinu, 8 h (dlouhý odpočinek), den, „Do rána“ (na nejbližší východ slunce), nebo nastavení data a času.
+- **Čas:** posun o minutu, 10 min, hodinu, den, „Do rána“ (na nejbližší východ slunce), nebo nastavení data a času.
+- **Odpočinky:** krátký (1 h) a dlouhý (8 h) podle PHB 2024.
+- **Účinky a časovače:** kouzla, lektvary, pochodně… s trváním podle herního času nebo „do odpočinku“. U kouzel z PHB 2024 se trvání a soustředění vyplní samo (předvolby v `presets.js`), u světel podle PHB 2024 (pochodeň a svíčka 1 h, olej v lucerně 6 h). Když účinek vyprší (posunem času nebo odpočinkem), objeví se nahoře upozornění. Účinky na kola patří do trackeru iniciativy.
 - **Slunce:** východ a západ podle ročního období.
 - **Počasí** podle kraje (pobřeží, Neverwinter, vnitrozemí, sever a hory, pod zemí). Navazuje ze dne na den, fronty jsou společné pro celý Sever, takže se při cestě mezi kraji nepřeskakuje. Předpověď na 5 dní, ruční úprava kteréhokoli dne, u extrémů stručné herní dopady.
 - **Selûne:** fáze a počet dní do úplňku a novu. Kalibruje se v Nastavení.

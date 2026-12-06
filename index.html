@@ -10,6 +10,7 @@
     --gold: #d9b26f; --blue: #6ea8dc; --green: #79c27a; --purple: #b38bd6; --red: #e07b7b;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   button, select, input, textarea { font: inherit; color: var(--text); background: #333; border: 1px solid #555; border-radius: 4px; }
   button { padding: 3px 9px; cursor: pointer; white-space: nowrap; }
@@ -67,6 +68,14 @@
   .ev .acts { margin-top: 3px; display: flex; gap: 6px; }
   .ev.past .t { color: var(--muted); }
   details > summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
+  .alert { background: #4a2f1f; border-bottom: 1px solid #8a5a32; padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: flex-start; }
+  .alert ul { margin: 0; padding-left: 16px; flex: 1; }
+  .fx { border-top: 1px solid var(--line); padding: 5px 0; display: flex; gap: 8px; align-items: center; }
+  .fx:first-child { border-top: 0; }
+  .fx .what { flex: 1; }
+  .fx .left { color: var(--gold); font-size: 12px; white-space: nowrap; }
+  .fx.soon .left { color: var(--red); }
+  .chips button { padding: 1px 7px; font-size: 12px; }
   .tl-now { border-top: 2px solid var(--gold); margin: 6px 0; font-size: 11px; color: var(--gold); }
 </style>
 </head>
@@ -76,6 +85,7 @@
   <div class="date-sub" id="topSub"></div>
   <div class="row" style="margin-bottom:0"><span class="clock" id="topClock"></span><span class="muted small" id="topSun"></span><span class="small" id="syncStatus" style="margin-left:auto"></span></div>
 </header>
+<div class="alert" id="alertBar" hidden><span>⏰</span><ul id="alertList"></ul><button id="alertOk">OK</button></div>
 <nav class="tabs">
   <button data-tab="dnes" class="on">Dnes</button>
   <button data-tab="kal">Kalendář</button>
@@ -86,19 +96,51 @@
   <!-- DNES -->
   <section id="tab-dnes">
     <div class="row">
-      <button data-adv="-60">−1 h</button>
+      <button data-adv="1">+1 min</button>
       <button data-adv="10">+10 min</button>
       <button data-adv="60">+1 h</button>
-      <button data-adv="480" title="Dlouhý odpočinek">+8 h</button>
-      <button id="toMorning">Do rána</button>
       <button data-adv="1440">+1 den</button>
+      <button data-adv="-60">−1 h</button>
       <button data-adv="-1440">−1 den</button>
+    </div>
+    <div class="row">
+      <button id="restShort" title="Krátký odpočinek: 1 hodina (PHB 2024)">Krátký odpočinek</button>
+      <button id="restLong" title="Dlouhý odpočinek: 8 hodin (PHB 2024)">Dlouhý odpočinek</button>
+      <button id="toMorning">Do rána</button>
     </div>
     <details id="setNowBox">
       <summary>Nastavit datum a čas</summary>
       <div class="row" id="setNowPicker"></div>
       <div class="row"><input type="time" id="setNowTime" step="300"><button class="primary" id="setNowBtn">Nastavit</button></div>
     </details>
+
+    <div class="card">
+      <h3>Účinky a časovače</h3>
+      <div id="fxList"></div>
+      <details id="fxAddBox">
+        <summary>Přidat účinek</summary>
+        <div class="row">
+          <input id="fxWhat" list="fxPresets" placeholder="Co (kouzlo, lektvar, pochodeň…)" style="flex:2;min-width:10em">
+          <input id="fxWho" list="fxWhoList" placeholder="Kdo" style="flex:1;min-width:6em">
+        </div>
+        <div class="row">
+          <select id="fxUntil">
+            <option value="">končí po uplynutí času</option>
+            <option value="short">končí krátkým nebo dlouhým odpočinkem</option>
+            <option value="long">končí dlouhým odpočinkem</option>
+          </select>
+        </div>
+        <div class="row" id="fxDurRow"><input type="number" id="fxH" min="0" value="1"> h <input type="number" id="fxM" min="0" max="59" value="0"> min
+          <span class="chips"><button data-dur="1">1 min</button><button data-dur="10">10 min</button><button data-dur="60">1 h</button><button data-dur="480">8 h</button><button data-dur="1440">24 h</button></span></div>
+        <div class="row"><label><input type="checkbox" id="fxConc"> soustředění</label><button class="primary" id="fxAdd">Přidat</button></div>
+        <div class="small muted">Účinky na kola (Shield, Bless v boji) patří do trackeru iniciativy; sem účinky od minuty výš. U kouzel z PHB 2024 se trvání a soustředění vyplní samo.</div>
+        <datalist id="fxPresets"></datalist><datalist id="fxWhoList"></datalist>
+      </details>
+      <details id="fxPastBox">
+        <summary>Nedávno vypršelo</summary>
+        <div id="fxPast"></div>
+      </details>
+    </div>
 
     <div class="card">
       <h3>Počasí</h3>
@@ -204,6 +246,7 @@
 </main>
 
 <script src="harptos.js"></script>
+<script src="presets.js"></script>
 <script>
 (function () {
   'use strict';
@@ -214,7 +257,7 @@
   // ---------- stav ----------
   function defaults() {
     return { v: 1, nowMin: H.adnFromMonthDay(1491, 'Mirtul', 13) * H.DAY_MIN + 14 * 60,
-      region: 'pobrezi', seed: 1, moonAnchor: null, events: [], overrides: {} };
+      region: 'pobrezi', seed: 1, moonAnchor: null, events: [], overrides: {}, effects: [], expired: [] };
   }
   function valid(s) {
     return s && typeof s === 'object' && Number.isFinite(s.nowMin) && Array.isArray(s.events);
@@ -387,7 +430,7 @@
       h('div', { class: 'small', style: 'margin-top:6px' }, `${mo.icon} ${mo.name}` + (S.moonAnchor == null ? ' (nekalibrováno)' : '')),
       h('div', { style: 'margin-top:6px' }, ev.length ? ev.map(e => evItem(e, true)) : h('div', { class: 'muted small' }, 'Žádné události.')),
       h('div', { class: 'row' },
-        selAdn !== today ? h('button', { onclick: () => { S.nowMin = selAdn * H.DAY_MIN + nowMinOfDay(); commit(); } }, 'Nastavit jako dnešek') : null,
+        selAdn !== today ? h('button', { onclick: () => moveTime(selAdn * H.DAY_MIN + nowMinOfDay()) }, 'Nastavit jako dnešek') : null,
         h('button', { onclick: () => { startNewEvent(selAdn); showTab('ev'); } }, '+ Událost sem')));
   }
 
@@ -435,12 +478,70 @@
   }
 
   // ---------- společné ----------
-  function renderAll() { renderTop(); renderToday(); renderCalendar(); renderEvents(); renderSettings(); }
+  function renderAll() { renderTop(); renderAlerts(); renderToday(); renderEffects(); renderCalendar(); renderEvents(); renderSettings(); }
   function commit() { save(); renderAll(); }
   function showTab(name) {
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
     for (const t of ['dnes', 'kal', 'ev', 'set']) $('tab-' + t).hidden = t !== name;
     if (name === 'kal') renderCalendar();
+  }
+
+  // ---------- účinky a časovače ----------
+  const REST = { short: 60, long: 480 }; // PHB 2024: krátký 1 h, dlouhý 8 h
+  function expireEffects(oldMin, newMin, rest) {
+    const gone = [], keep = [];
+    for (const f of S.effects) {
+      let why = null;
+      if (f.endMin != null && f.endMin <= newMin) why = 'čas';
+      else if (rest === 'long' && f.until) why = 'dlouhý odpočinek';
+      else if (rest === 'short' && f.until === 'short') why = 'krátký odpočinek';
+      if (why) gone.push(Object.assign({}, f, { atMin: why === 'čas' ? f.endMin : newMin, why, seen: false }));
+      else keep.push(f);
+    }
+    S.effects = keep;
+    if (gone.length) S.expired = gone.concat(S.expired || []).slice(0, 20);
+  }
+  // jediné místo, kde se mění herní čas
+  function moveTime(newMin, rest) {
+    const old = S.nowMin;
+    S.nowMin = newMin;
+    if (newMin > old || rest) expireEffects(old, newMin, rest);
+    setViewTo(nowAdn()); selAdn = nowAdn();
+    commit();
+  }
+  function absTime(min) {
+    const adn = Math.floor(min / H.DAY_MIN), d = H.dateFromAdn(adn);
+    const t = H.formatTime(((min % H.DAY_MIN) + H.DAY_MIN) % H.DAY_MIN);
+    return adn === nowAdn() ? t : `${t}, ${H.formatDate(d, false)}`;
+  }
+  function fxLabel(f) { return f.who ? `${f.what} (${f.who})` : f.what; }
+  function renderEffects() {
+    const now = S.nowMin;
+    const list = [...S.effects].sort((a, b) => (a.endMin ?? Infinity) - (b.endMin ?? Infinity));
+    $('fxList').replaceChildren(...(list.length ? list.map(f => {
+      const left = f.endMin != null ? f.endMin - now : null;
+      const when = f.endMin != null ? (left > 0 ? `zbývá ${durText(left)} · do ${absTime(f.endMin)}` : `čas vypršel v ${absTime(f.endMin)}`) : (f.until === 'long' ? 'do dlouhého odpočinku' : 'do odpočinku');
+      return h('div', { class: 'fx' + (left != null && left <= 10 ? ' soon' : '') },
+        h('div', { class: 'what' }, f.conc ? h('span', { title: 'soustředění' }, '◎ ') : null, fxLabel(f),
+          h('div', { class: 'left' }, when)),
+        h('button', { class: 'small', onclick: () => { S.effects = S.effects.filter(x => x.id !== f.id); commit(); } }, 'Ukončit'));
+    }) : [h('div', { class: 'muted small' }, 'Nic neběží.')]));
+    const past = S.expired || [];
+    $('fxPastBox').hidden = !past.length;
+    $('fxPast').replaceChildren(...past.slice(0, 10).map(f => h('div', { class: 'fx' },
+      h('div', { class: 'what muted' }, fxLabel(f), h('div', { class: 'small' }, `${absTime(f.atMin)} · ${f.why}`)),
+      h('button', { class: 'small', title: 'Vrátit mezi běžící (třeba po překliknutí)', onclick: () => {
+        S.expired = S.expired.filter(x => x !== f);
+        const g = Object.assign({}, f); delete g.atMin; delete g.why; delete g.seen;
+        S.effects.push(g); commit();
+      } }, 'Vrátit'))));
+    const who = [...new Set([...S.effects, ...past].map(f => f.who).filter(Boolean))];
+    $('fxWhoList').replaceChildren(...who.map(w => h('option', { value: w })));
+  }
+  function renderAlerts() {
+    const fresh = (S.expired || []).filter(f => !f.seen);
+    $('alertBar').hidden = !fresh.length;
+    $('alertList').replaceChildren(...fresh.map(f => h('li', null, `Vypršelo: ${fxLabel(f)} – ${absTime(f.atMin)}` + (f.why !== 'čas' ? ` (${f.why})` : ''))));
   }
 
   // ---------- synchronizace s GitHubem ----------
@@ -542,19 +643,19 @@
 
   document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   function followNow() { setViewTo(nowAdn()); selAdn = nowAdn(); }
-  document.querySelectorAll('[data-adv]').forEach(b => b.addEventListener('click', () => { S.nowMin += +b.dataset.adv; followNow(); commit(); }));
+  document.querySelectorAll('[data-adv]').forEach(b => b.addEventListener('click', () => moveTime(S.nowMin + +b.dataset.adv)));
+  $('restShort').addEventListener('click', () => moveTime(S.nowMin + REST.short, 'short'));
+  $('restLong').addEventListener('click', () => moveTime(S.nowMin + REST.long, 'long'));
   $('toMorning').addEventListener('click', () => {
     const adn = nowAdn(), m = nowMinOfDay(), sr = H.sunTimes(adn).sunrise;
-    S.nowMin = m < sr ? adn * H.DAY_MIN + sr : (adn + 1) * H.DAY_MIN + H.sunTimes(adn + 1).sunrise;
-    followNow(); commit();
+    moveTime(m < sr ? adn * H.DAY_MIN + sr : (adn + 1) * H.DAY_MIN + H.sunTimes(adn + 1).sunrise);
   });
 
   const nowPick = datePicker($('setNowPicker'), nowAdn());
   $('setNowBox').addEventListener('toggle', () => { nowPick.set(nowAdn()); $('setNowTime').value = H.formatTime(nowMinOfDay()); });
   $('setNowBtn').addEventListener('click', () => {
     const [hh, mm] = ($('setNowTime').value || '00:00').split(':').map(Number);
-    S.nowMin = nowPick.get() * H.DAY_MIN + (hh || 0) * 60 + (mm || 0);
-    setViewTo(nowAdn()); selAdn = nowAdn(); commit();
+    moveTime(nowPick.get() * H.DAY_MIN + (hh || 0) * 60 + (mm || 0));
   });
 
   $('ovSave').addEventListener('click', () => {
@@ -619,6 +720,26 @@
   $('resetBtn').addEventListener('click', ev => armed(ev.currentTarget, 'Opravdu smazat vše?', () => {
     S = defaults(); setViewTo(nowAdn()); selAdn = nowAdn(); $('region').value = S.region; commit(); msg('Data smazána.');
   }));
+
+  const PRESETS = new Map((window.HK_PRESETS || []).map(([n, m, c]) => [n.toLowerCase(), { n, m, c }]));
+  $('fxPresets').replaceChildren(...(window.HK_PRESETS || []).map(([n, m, c]) => h('option', { value: n }, `${m >= 60 ? (m / 60) + ' h' : m + ' min'}${c ? ', soustředění' : ''}`)));
+  function setDur(min) { $('fxH').value = Math.floor(min / 60); $('fxM').value = min % 60; }
+  $('fxWhat').addEventListener('change', () => {
+    const p = PRESETS.get($('fxWhat').value.trim().toLowerCase());
+    if (p) { setDur(p.m); $('fxConc').checked = p.c; $('fxUntil').value = ''; $('fxDurRow').hidden = false; }
+  });
+  document.querySelectorAll('[data-dur]').forEach(b => b.addEventListener('click', () => setDur(+b.dataset.dur)));
+  $('fxUntil').addEventListener('change', () => { $('fxDurRow').hidden = !!$('fxUntil').value; });
+  $('fxAdd').addEventListener('click', () => {
+    const what = $('fxWhat').value.trim();
+    if (!what) { $('fxWhat').focus(); return; }
+    const until = $('fxUntil').value || null;
+    const dur = Math.max(1, (parseInt($('fxH').value, 10) || 0) * 60 + (parseInt($('fxM').value, 10) || 0));
+    S.effects.push({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), what, who: $('fxWho').value.trim(),
+      startMin: S.nowMin, endMin: until ? null : S.nowMin + dur, until, conc: $('fxConc').checked });
+    $('fxWhat').value = ''; $('fxConc').checked = false; commit();
+  });
+  $('alertOk').addEventListener('click', () => { (S.expired || []).forEach(f => { f.seen = true; }); commit(); });
 
   fillSyncForm();
   $('syConnect').addEventListener('click', () => {
