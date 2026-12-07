@@ -535,24 +535,64 @@
     openSide('search', el('div', { class: 'res' }, hits.length ? hits.map(n => el('a', { class: 'it', onclick: () => { $('search').value = ''; openNote(n.path); } },
       n.name, el('div', { class: 'p' }, n.path.split('/').slice(0, -1).join(' / ')))) : el('div', { class: 'muted' }, 'Nic nenalezeno.')));
   }
+  function panelUrl(name) {
+    const q = new URLSearchParams();
+    if (name) q.set('panel', name);
+    if (st.target) q.set('target', st.target);
+    const n = notes.find(x => x.path === curPath);
+    if (n) q.set('note', n.name);
+    if (st.only) q.set('oddil', st.only);
+    return location.origin + location.pathname + '?' + q.toString().replace(/\+/g, '%20');
+  }
+  function nameCard() {
+    const input = el('input', { value: PANEL, placeholder: 'třeba scena, osnova, npc' });
+    const url = el('input', { readonly: '', value: PANEL ? panelUrl(PANEL) : '' });
+    const info = el('div', { class: 'small' });
+    const copy = el('button', { onclick: async () => {
+      url.select();
+      try { await navigator.clipboard.writeText(url.value); info.textContent = 'Adresa zkopírována.'; }
+      catch (e) { try { document.execCommand('copy'); info.textContent = 'Adresa zkopírována.'; } catch (e2) { info.textContent = 'Zkopíruj adresu z pole ručně (Ctrl+C).'; } }
+      info.style.color = 'var(--green)';
+    } }, 'Kopírovat adresu');
+    const go = el('button', { class: 'on', onclick: () => {
+      const name = input.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!name) { info.textContent = '⚠ zadej jméno'; info.style.color = 'var(--red)'; return; }
+      store('hk-poznamky-state:' + name, st);   // nový panel převezme otevřenou poznámku i nastavení
+      location.href = panelUrl(name);
+    } }, PANEL ? 'Přejmenovat' : 'Pojmenovat');
+    return el('div', { class: 'card' }, el('h3', null, 'Tento panel'),
+      el('div', { class: 'row' }, 'Jméno ', input, go),
+      PANEL ? el('div', null,
+        el('div', { class: 'row' }, url, copy), info,
+        el('div', { class: 'small muted' }, 'Aby jméno vydrželo i po obnovení DM Screenu, vlož tuhle adresu do panelu v DM Screenu místo té původní (panel zavři a přidej znovu jako Embed s touhle adresou).'))
+        : el('div', null, info, el('div', { class: 'small muted' }, 'Panel zatím nemá jméno, takže do něj jiné panely nemůžou posílat odkazy. Pojmenuj ho – stránka se hned přenačte se jménem a ukáže adresu, kterou pak vložíš do DM Screenu.')));
+  }
   function targetCard() {
     const sel = el('select');
     const opts = [['', 'v tomto panelu'], ...[...panelsSeen].filter(x => x && x !== PANEL).sort().map(x => [x, 'v panelu „' + x + '“'])];
     if (st.target && !opts.some(o => o[0] === st.target)) opts.push([st.target, 'v panelu „' + st.target + '“ (teď neodpovídá)']);
     for (const [v, t] of opts) { const o = el('option', { value: v }, t); if ((st.target || '') === v) o.selected = true; sel.append(o); }
-    sel.addEventListener('change', () => { st.target = sel.value; store(STATE_KEY, st); updateTarget(); });
+    sel.addEventListener('change', () => { st.target = sel.value; store(STATE_KEY, st); updateTarget(); const u = $('side').querySelector('input[readonly]'); if (u && PANEL) u.value = panelUrl(PANEL); });
     return el('div', { class: 'card' }, el('h3', null, 'Odkazy otevírat'),
       el('div', { class: 'row' }, sel),
       el('div', { class: 'small muted' }, PANEL ? `Tento panel se jmenuje „${PANEL}“.` : 'Tento panel nemá jméno – aby do něj šlo posílat odkazy, přidej na konec adresy ?panel=jméno.'),
       el('div', { class: 'small muted' }, 'Nabízejí se panely, které jsou právě otevřené a mají jméno. Ctrl + klik otevře odkaz vždy tady.'));
   }
-  function updateTarget() { const on = st.target && st.target !== PANEL; $('tgtInfo').hidden = !on; $('tgtInfo').textContent = on ? '→ ' + st.target : ''; }
+  function updateTarget() {
+    const on = st.target && st.target !== PANEL;
+    $('tgtInfo').hidden = !PANEL && !on;
+    $('tgtInfo').textContent = (PANEL ? '[' + PANEL + ']' : '') + (on ? ' → ' + st.target : '');
+    $('tgtInfo').title = (PANEL ? 'Panel „' + PANEL + '“' : '') + (on ? ', odkazy se otevírají v panelu „' + st.target + '“' : '');
+  }
   function showSettings() {
+    if (bc) { bc.postMessage({ t: 'hello', from: PANEL }); setTimeout(() => { if (side === 'set') { const old = $('side').querySelector('.card:nth-child(2)'); if (old) old.replaceWith(targetCard()); } }, 300); }
     const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.root || '' });
     const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
     const out = el('div', { class: 'small' });
     const cacheInfo = el('div', { class: 'small' });
     openSide('set', el('div', null,
+      nameCard(),
+      targetCard(),
       el('div', { class: 'card' }, el('h3', null, 'Vault na GitHubu'),
         el('div', { class: 'row' }, 'Repo ', repo), el('div', { class: 'row' }, 'Větev ', branch),
         el('div', { class: 'row' }, 'Složka ', root), el('div', { class: 'row' }, 'Token ', token),
@@ -563,7 +603,6 @@
           else { out.textContent = '⚠ ' + $('msg').textContent; out.style.color = 'var(--red)'; }
         } }, 'Připojit')), out,
         el('div', { class: 'small muted' }, 'Stačí token jen pro čtení (Contents: Read-only). Pokud už je nastavený prohlížeč obrázků, token se převezme od něj. Složka určuje rozcestník, hledání i odkazy fungují v celém vaultu.')),
-      targetCard(),
       el('div', { class: 'card' }, el('h3', null, 'Na sezení'),
         el('div', { class: 'row' }, el('button', { onclick: async () => {
           const list = notes.filter(n => inRoot(n.path)); let i = 0, bad = 0;
