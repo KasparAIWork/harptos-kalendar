@@ -46,6 +46,15 @@
   #note .tag { color: var(--purple); font-size: .9em; }
   #note img.nimg { max-width: 100%; border-radius: 4px; cursor: zoom-in; display: inline-block; vertical-align: top; background: #1a1a1a; min-height: 40px; }
   .fm { margin: 0 0 .6em; }
+  #note li.task { list-style: none; margin-left: -1.3em; }
+  #note li.task > input.tk { margin: 0 .45em 0 0; vertical-align: -1px; cursor: pointer; width: 15px; height: 15px; accent-color: var(--gold); }
+  #note li.task.done > .tt { text-decoration: line-through; color: var(--muted); }
+  .prog { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); margin: 0 0 .6em; }
+  .prog .barx { flex: 1; height: 5px; background: #333; border-radius: 3px; overflow: hidden; }
+  .prog .barx > i { display: block; height: 100%; background: var(--gold); }
+  .prog button { font-size: 11px; padding: 0 6px; }
+  .tgt { font-size: 11px; color: var(--purple); white-space: nowrap; }
+  .toc .pin { float: right; font-size: 11px; padding: 0 5px; margin-left: 6px; }
   .callout { border: 1px solid var(--line); border-left: 4px solid #777; border-radius: 4px; background: #282828; margin: .6em 0; padding: 0; }
   .callout > .ct, .callout > summary { padding: 5px 10px; font-weight: 600; cursor: default; list-style: none; }
   .callout > summary { cursor: pointer; }
@@ -86,6 +95,8 @@
   <button id="back" title="Zpět" aria-label="Zpět">←</button>
   <button id="fwd" title="Vpřed" aria-label="Vpřed">→</button>
   <div class="title" id="title">Poznámky</div>
+  <span class="tgt" id="tgtInfo" hidden></span>
+  <button id="btnWhole" title="Zobrazit celou poznámku" hidden>⤢ Celá</button>
   <button id="btnToc" title="Obsah poznámky">≡ Obsah</button>
   <button id="btnTree" title="Rozcestník poznámek">☰</button>
   <button id="fsMinus" title="Menší písmo">A−</button>
@@ -119,6 +130,12 @@
   let st = load(STATE_KEY, { path: null, fs: 15 });
   document.documentElement.style.setProperty('--fs', (st.fs || 15) + 'px');
 
+  const QS = new URLSearchParams(location.search);
+  if (QS.get('target') && st.target === undefined) st.target = QS.get('target');
+  const TASK_KEY = 'hk-poznamky-tasks';
+  let tasks = load(TASK_KEY, {}), taskSeen = new Map();
+  const bc = 'BroadcastChannel' in window ? new BroadcastChannel('hk-poznamky') : null;
+  const panelsSeen = new Set();
   let notes = [], images = [], byName = new Map(), imgByName = new Map();
   let curPath = null, hist = [], fwd = [], side = null;
 
@@ -360,10 +377,18 @@
         while (stack.length > 1 && it.ind < stack[stack.length - 1].ind) html += `</li></${stack.pop().tag}>`;
         html += '</li>';
       }
-      let t = it.text, box = '';
+      let t = it.text;
       const cb = t.match(/^\[([ xX])\]\s+(.*)$/s);
-      if (cb) { box = cb[1] === ' ' ? '☐ ' : '☑ '; t = cb[2]; }
-      html += `<li>${box}${t.split('\n').map(x => inline(x, ctx)).join('<br>')}`;
+      if (cb) {
+        t = cb[2];
+        const base = ctx.path + '\u0001' + norm(t);
+        const nth = (taskSeen.get(base) || 0) + 1; taskSeen.set(base, nth);
+        const key = base + '\u0001' + nth, def = cb[1] !== ' ';
+        const done = key in tasks ? tasks[key] : def;
+        html += `<li class="task${done ? ' done' : ''}"><input type="checkbox" class="tk" data-k="${esc(key)}" data-def="${def ? 1 : 0}"${done ? ' checked' : ''}><span class="tt">${t.split('\n').map(x => inline(x, ctx)).join('<br>')}</span>`;
+        continue;
+      }
+      html += `<li>${t.split('\n').map(x => inline(x, ctx)).join('<br>')}`;
     }
     while (stack.length) html += `</li></${stack.pop().tag}>`;
     return html;
@@ -387,13 +412,14 @@
   }
 
   // ---------- zobrazení poznámky ----------
-  async function openNote(path, heading, push = true) {
+  async function openNote(path, heading, push = true, only = '') {
     const n = notes.find(x => x.path === path);
     if (!n) { msg('Poznámka nenalezena: ' + path, true); return; }
-    if (push && curPath && (curPath !== path || heading)) { hist.push({ path: curPath, top: $('main').scrollTop }); fwd = []; }
-    curPath = path; st.path = path; store(STATE_KEY, st);
+    if (push && curPath && (curPath !== path || heading || only !== (st.only || ''))) { hist.push({ path: curPath, top: $('main').scrollTop, only: st.only || '' }); fwd = []; }
+    curPath = path; st.path = path; st.only = only || ''; store(STATE_KEY, st);
     closeSide();
-    $('title').textContent = n.name; $('title').title = n.path;
+    $('title').textContent = only ? `${n.name} › ${only}` : n.name; $('title').title = n.path;
+    $('btnWhole').hidden = !only;
     msg(''); $('note').innerHTML = '<p class="muted">Načítám…</p>';
     try {
       const all = (await noteText(n)).split(/\r?\n/);
@@ -401,13 +427,43 @@
       let html = '';
       const tags = fm ? (fm.join('\n').match(/^tags:\s*\[?([^\]\n]*)\]?/m) || [])[1] : '';
       if (tags) html += `<div class="fm">${tags.split(',').map(t => t.trim()).filter(Boolean).map(t => `<span class="tag">#${esc(t)}</span>`).join(' ')}</div>`;
-      html += await renderBlocks(body, { path: n.path, depth: 0, seen: new Set([n.path + '#']) });
+      taskSeen = new Map();
+      let lines = body;
+      if (only) { const sec = sectionLines(body, only); lines = sec || [`> [!warning] Oddíl „${only}“ v poznámce není`]; }
+      html += await renderBlocks(lines, { path: n.path, depth: 0, seen: new Set([n.path + '#']) });
       if (curPath !== path) return;
       $('note').innerHTML = html;
       loadImages($('note'));
+      renderProgress();
       if (heading) jumpTo(heading); else $('main').scrollTop = 0;
     } catch (e) { $('note').innerHTML = ''; msg('Poznámka se nenačetla: ' + e.message, true); }
     updateNav();
+  }
+  function renderProgress() {
+    const boxes = [...$('note').querySelectorAll('input.tk')];
+    let bar = $('note').querySelector('.prog');
+    if (!boxes.length) { if (bar) bar.remove(); return; }
+    const done = boxes.filter(b => b.checked).length;
+    if (!bar) {
+      bar = document.createElement('div'); bar.className = 'prog';
+      const first = $('note').querySelector('.fm');
+      if (first) first.after(bar); else $('note').prepend(bar);
+    }
+    bar.innerHTML = `<span>Odškrtnuto ${done} / ${boxes.length}</span><span class="barx"><i style="width:${Math.round(done / boxes.length * 100)}%"></i></span>`;
+    const reset = document.createElement('button'); reset.textContent = 'Zrušit odškrtnutí';
+    reset.addEventListener('click', () => {
+      if (!reset.dataset.armed) { reset.dataset.armed = '1'; reset.textContent = 'Opravdu?'; setTimeout(() => { if (reset.isConnected) { delete reset.dataset.armed; reset.textContent = 'Zrušit odškrtnutí'; } }, 4000); return; }
+      for (const b of boxes) delete tasks[b.dataset.k];
+      store(TASK_KEY, tasks); applyTasks();
+    });
+    bar.append(reset);
+  }
+  function applyTasks() {
+    for (const b of $('note').querySelectorAll('input.tk')) {
+      const v = b.dataset.k in tasks ? tasks[b.dataset.k] : b.dataset.def === '1';
+      b.checked = v; b.closest('li').classList.toggle('done', v);
+    }
+    renderProgress();
   }
   function jumpTo(heading) {
     const want = norm(heading);
@@ -463,7 +519,11 @@
   function showToc() {
     const hs = [...$('note').querySelectorAll('h1, h2, h3, h4')];
     if (!curPath || !hs.length) { openSide('toc', el('div', { class: 'muted' }, 'Poznámka nemá nadpisy.')); return; }
-    const box = el('div', { class: 'toc' }, ...hs.map(h => el('a', { style: `padding-left:${(+h.tagName[1] - 1) * 12 + 4}px`, onclick: () => { closeSide(); jumpTo(h.dataset.ht); } }, h.textContent)));
+    const box = el('div', { class: 'toc' },
+      el('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Klik skočí na nadpis. „Jen oddíl“ nechá v panelu jen tuhle část – hodí se na dlaždice.'),
+      ...hs.map(h => el('a', { style: `padding-left:${(+h.tagName[1] - 1) * 12 + 4}px`, onclick: () => { closeSide(); jumpTo(h.dataset.ht); } },
+        el('button', { class: 'pin', title: 'Zobrazit v panelu jen tento oddíl', onclick: e => { e.stopPropagation(); openNote(curPath, '', true, h.textContent.trim()); } }, 'jen oddíl'),
+        h.textContent)));
     openSide('toc', box);
   }
   function showSearch(q) {
@@ -475,6 +535,18 @@
     openSide('search', el('div', { class: 'res' }, hits.length ? hits.map(n => el('a', { class: 'it', onclick: () => { $('search').value = ''; openNote(n.path); } },
       n.name, el('div', { class: 'p' }, n.path.split('/').slice(0, -1).join(' / ')))) : el('div', { class: 'muted' }, 'Nic nenalezeno.')));
   }
+  function targetCard() {
+    const sel = el('select');
+    const opts = [['', 'v tomto panelu'], ...[...panelsSeen].filter(x => x && x !== PANEL).sort().map(x => [x, 'v panelu „' + x + '“'])];
+    if (st.target && !opts.some(o => o[0] === st.target)) opts.push([st.target, 'v panelu „' + st.target + '“ (teď neodpovídá)']);
+    for (const [v, t] of opts) { const o = el('option', { value: v }, t); if ((st.target || '') === v) o.selected = true; sel.append(o); }
+    sel.addEventListener('change', () => { st.target = sel.value; store(STATE_KEY, st); updateTarget(); });
+    return el('div', { class: 'card' }, el('h3', null, 'Odkazy otevírat'),
+      el('div', { class: 'row' }, sel),
+      el('div', { class: 'small muted' }, PANEL ? `Tento panel se jmenuje „${PANEL}“.` : 'Tento panel nemá jméno – aby do něj šlo posílat odkazy, přidej na konec adresy ?panel=jméno.'),
+      el('div', { class: 'small muted' }, 'Nabízejí se panely, které jsou právě otevřené a mají jméno. Ctrl + klik otevře odkaz vždy tady.'));
+  }
+  function updateTarget() { const on = st.target && st.target !== PANEL; $('tgtInfo').hidden = !on; $('tgtInfo').textContent = on ? '→ ' + st.target : ''; }
   function showSettings() {
     const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.root || '' });
     const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
@@ -491,6 +563,7 @@
           else { out.textContent = '⚠ ' + $('msg').textContent; out.style.color = 'var(--red)'; }
         } }, 'Připojit')), out,
         el('div', { class: 'small muted' }, 'Stačí token jen pro čtení (Contents: Read-only). Pokud už je nastavený prohlížeč obrázků, token se převezme od něj. Složka určuje rozcestník, hledání i odkazy fungují v celém vaultu.')),
+      targetCard(),
       el('div', { class: 'card' }, el('h3', null, 'Na sezení'),
         el('div', { class: 'row' }, el('button', { onclick: async () => {
           const list = notes.filter(n => inRoot(n.path)); let i = 0, bad = 0;
@@ -503,28 +576,57 @@
         el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
       el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
         el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší. Do vaultu se nic nezapisuje.'),
-        el('div', { class: 'small', style: 'margin-top:6px' }, 'Víc panelů vedle sebe: na konec adresy přidej ?panel=… (třeba ?panel=scena a ?panel=npc). Každý panel si pak pamatuje svou poznámku. S ?note=Název poznámky se prázdný panel otevře rovnou na ní.'),
+        el('div', { class: 'small', style: 'margin-top:6px' }, 'Víc panelů vedle sebe: na konec adresy přidej ?panel=… (třeba ?panel=scena a ?panel=npc). Každý panel si pak pamatuje svou poznámku. S &note=Název poznámky se prázdný panel otevře rovnou na ní, s &note=Poznámka&oddil=Nadpis jen na tom oddílu, s &target=jméno posílá odkazy do jiného panelu.'),
+        el('div', { class: 'small', style: 'margin-top:6px' }, 'Zaškrtávací položky jdou odškrtávat. Stav se ukládá jen v prohlížeči (do vaultu se nic nezapisuje) a je stejný ve všech panelech.'),
         el('div', { class: 'small muted' }, 'Tento panel: ' + (PANEL || 'výchozí (bez ?panel=)')))));
   }
 
   // ---------- události ----------
-  $('note').addEventListener('click', e => {
+  $('note').addEventListener('change', e => {
+    const b = e.target.closest('input.tk'); if (!b) return;
+    tasks = load(TASK_KEY, {});
+    const def = b.dataset.def === '1';
+    if (b.checked === def) delete tasks[b.dataset.k]; else tasks[b.dataset.k] = b.checked;
+    store(TASK_KEY, tasks);
+    b.closest('li').classList.toggle('done', b.checked); renderProgress();
+  });
+  function sendOpen(path, heading) {
+    return new Promise(resolve => {
+      if (!bc) return resolve(false);
+      const id = Math.random().toString(36).slice(2);
+      const done = ok => { bc.removeEventListener('message', on); resolve(ok); };
+      const on = ev => { if (ev.data && ev.data.t === 'ack' && ev.data.id === id) done(true); };
+      bc.addEventListener('message', on);
+      bc.postMessage({ t: 'open', to: st.target, path, heading, id });
+      setTimeout(() => done(false), 600);
+    });
+  }
+  $('note').addEventListener('click', async e => {
     const a = e.target.closest('a[data-note]');
-    if (a) { e.preventDefault(); if (a.dataset.note === curPath && a.dataset.h) { hist.push({ path: curPath, top: $('main').scrollTop }); fwd = []; updateNav(); jumpTo(a.dataset.h); } else openNote(a.dataset.note, a.dataset.h); return; }
+    if (a) {
+      e.preventDefault();
+      const here = e.ctrlKey || e.metaKey || !st.target || st.target === PANEL;
+      if (!here && await sendOpen(a.dataset.note, a.dataset.h)) return;
+      if (!here) { await openNote(a.dataset.note, a.dataset.h); msg(`Panel „${st.target}“ neodpověděl – otevřeno tady.`); return; }
+      if (a.dataset.note === curPath && a.dataset.h && !st.only) { hist.push({ path: curPath, top: $('main').scrollTop }); fwd = []; updateNav(); jumpTo(a.dataset.h); }
+      else openNote(a.dataset.note, a.dataset.h);
+      return;
+    }
     const img = e.target.closest('img.nimg');
     if (img && img.src) { $('lightbox').querySelector('img').src = img.src; $('lightbox').hidden = false; $('lightbox').style.top = $('main').scrollTop + 'px'; }
   });
   $('lightbox').addEventListener('click', () => { $('lightbox').hidden = true; });
   $('back').addEventListener('click', async () => {
     const h = hist.pop(); if (!h) return;
-    fwd.push({ path: curPath, top: $('main').scrollTop });
-    await openNote(h.path, '', false); $('main').scrollTop = h.top || 0; updateNav();
+    fwd.push({ path: curPath, top: $('main').scrollTop, only: st.only || '' });
+    await openNote(h.path, '', false, h.only || ''); $('main').scrollTop = h.top || 0; updateNav();
   });
   $('fwd').addEventListener('click', async () => {
     const h = fwd.pop(); if (!h) return;
-    hist.push({ path: curPath, top: $('main').scrollTop });
-    await openNote(h.path, '', false); $('main').scrollTop = h.top || 0; updateNav();
+    hist.push({ path: curPath, top: $('main').scrollTop, only: st.only || '' });
+    await openNote(h.path, '', false, h.only || ''); $('main').scrollTop = h.top || 0; updateNav();
   });
+  $('btnWhole').addEventListener('click', () => openNote(curPath, st.only, true, ''));
   $('btnTree').addEventListener('click', () => side === 'tree' ? closeSide() : showTree());
   $('btnToc').addEventListener('click', () => side === 'toc' ? closeSide() : showToc());
   $('btnSet').addEventListener('click', () => side === 'set' ? closeSide() : showSettings());
@@ -534,14 +636,27 @@
   $('fsMinus').addEventListener('click', () => setFs((st.fs || 15) - 1));
   $('fsPlus').addEventListener('click', () => setFs((st.fs || 15) + 1));
 
+  if (bc) {
+    bc.addEventListener('message', ev => {
+      const m = ev.data || {};
+      if (m.t === 'hello' || m.t === 'who') { if (m.from) panelsSeen.add(m.from); if (m.t === 'hello') bc.postMessage({ t: 'here', from: PANEL }); }
+      if (m.t === 'here' && m.from) panelsSeen.add(m.from);
+      if (m.t === 'open' && m.to && m.to === PANEL) { bc.postMessage({ t: 'ack', id: m.id }); openNote(m.path, m.heading, true, ''); }
+    });
+    bc.postMessage({ t: 'hello', from: PANEL });
+  }
+  window.addEventListener('storage', e => { if (e.key === TASK_KEY) { tasks = load(TASK_KEY, {}); applyTasks(); } });
+
   (async () => {
-    updateNav();
+    updateNav(); updateTarget();
     if (!(await loadTree())) return;
     if (!load(CFG_KEY, null)) store(CFG_KEY, cfg);
-    const want = new URLSearchParams(location.search).get('note');
-    const pinned = want ? resolveNote(want, cfg.root ? cfg.root + '/x' : '') : null;
-    if (st.path && notes.some(n => n.path === st.path)) openNote(st.path, '', false);
-    else if (pinned) openNote(pinned.path, '', false);
+    // ?note=Poznámka&oddil=Nadpis (# v adrese prohlížeč odřízne, proto vlastní parametr)
+    const wantNote = (QS.get('note') || '').split('#')[0];
+    const wantHead = QS.get('oddil') || '';
+    const pinned = wantNote ? resolveNote(wantNote, cfg.root ? cfg.root + '/x' : '') : null;
+    if (st.path && notes.some(n => n.path === st.path)) openNote(st.path, '', false, st.only || '');
+    else if (pinned) openNote(pinned.path, '', false, wantHead);
     else showTree();
   })();
 })();

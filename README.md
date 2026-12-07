@@ -28,6 +28,11 @@ Třetí nástroj: https://kasparaiwork.github.io/harptos-kalendar/poznamky.html
 
 Čtečka poznámek z Obsidianu (jen čtení) pro DM Screen. Umí callouty včetně sbalovacích, texty „Nahlas“ zvýrazněné pro předčítání, tabulky, odkazy `[[…]]` včetně odkazů na nadpisy a aliasů, vkládání částí jiných poznámek (`![[Poznámka#Nadpis]]`), obrázky, rozcestník složek, obsah poznámky, hledání v celém vaultu, historii zpět/vpřed a velikost písma. Poznámky a obrázky jde stáhnout dopředu. Token převezme od prohlížeče obrázků (stejný web).
 
+Interaktivní prvky pro hru:
+- **Zaškrtávací položky** (`- [ ]`) jdou odškrtávat, s přeškrtnutím a ukazatelem průběhu. Stav se ukládá jen v prohlížeči (vault se nemění) a je stejný ve všech panelech.
+- **Víc panelů:** `?panel=jméno` dá panelu vlastní paměť. `&target=jiný` posílá odkazy do panelu „jiný“ (Ctrl + klik otevře tady). Jde nastavit i v ⚙.
+- **Jen oddíl:** v Obsahu tlačítko „jen oddíl“, nebo v adrese `&note=Poznámka&oddil=Nadpis`. Tlačítko „⤢ Celá“ vrátí celou poznámku.
+
 ## Data
 V tomto repozitáři je jen kód – žádná data kampaně.
 
