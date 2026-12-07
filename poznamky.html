@@ -125,7 +125,7 @@
 </div>
 
 <script src="zoom.js?v=1"></script>
-<script src="dnd5e.js?v=2"></script>
+<script src="dnd5e.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -151,7 +151,7 @@
   let tasks = load(TASK_KEY, {}), taskSeen = new Map();
   const bc = 'BroadcastChannel' in window ? new BroadcastChannel('hk-poznamky') : null;
   const panelsSeen = new Map();   // jméno panelu → druh ('note' poznámky, '5e' kompendium)
-  let notes = [], images = [], dataFiles = [], byName = new Map(), imgByName = new Map();
+  let notes = [], images = [], dataFiles = [], hbFiles = [], byName = new Map(), imgByName = new Map();
   const dataRoot = () => ((load('hk-kompendium-cfg', {}) || {}).dataRoot || 'DnD zdroje').replace(/^\/+|\/+$/g, '');
   let curPath = null, hist = [], fwd = [], side = null;
 
@@ -203,7 +203,7 @@
     else { t = await (await fetchRaw(f.path)).text(); await cachePut('json', f.sha, t); }
     return JSON.parse(t);
   }
-  const api5 = HK5e.create({ files: () => dataFiles, fetchJson, root: dataRoot() });
+  const api5 = HK5e.create({ files: () => dataFiles, homebrew: () => hbFiles, fetchJson, root: dataRoot() });
   const refHtml = (t, n, src, text) => HK5e.refLink(t, n.trim(), (src || '').trim(), text);
 
   // ---------- strom vaultu ----------
@@ -220,6 +220,8 @@
       images = blobs.filter(x => IMG_RE.test(x.path)).map(x => ({ path: x.path, sha: x.sha, name: x.path.split('/').pop() }));
       const rd = dataRoot() + '/';
       dataFiles = blobs.filter(x => x.path.startsWith(rd) && /\.json$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha }));
+      const kc = load('hk-kompendium-cfg', {}) || {};
+      hbFiles = blobs.filter(x => HK5e.isHomebrewPath(x.path, kc.homebrew == null ? 'Kampaně' : kc.homebrew)).map(x => ({ path: x.path, sha: x.sha }));
       byName = new Map(); imgByName = new Map();
       for (const n of notes) { const k = norm(n.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(n); }
       for (const f of images) imgByName.set(norm(f.name), f);

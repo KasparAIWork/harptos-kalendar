@@ -42,6 +42,7 @@ Statbloky tvorů, kouzla, stavy, předměty a pravidla z vlastní databáze ve f
 - **Proklik:** kouzla, stavy a pravidla ve statbloku se otevřou v okně dole, Ctrl + klik v celém panelu.
 - **Rozcestník:** poznámka z Obsidianu se seznamem odkazů v panelu poznámek – klik pošle tvora do Kompendia. Panel se jmenuje „kompendium“, další panely se pojmenují v ⚙.
 - 🔗 zkopíruje odkaz na otevřenou položku pro Obsidian, ↗ ji otevře na 5e.tools.
+- **Vlastní homebrew:** soubory JSON ve formátu 5etools ve složce `__Homebrew` kdekoli pod `Kampaně/` ve vaultu (složka jde změnit v ⚙). Hledá se v nich vždy a mají přednost, když odkaz míří na jejich zdroj (třeba `{@creature Gundren Rockseeker|PaBHB}`). Tvor může vycházet z oficiálního přes `_copy` a jen změnit, co je jinak. 🔗 u homebrew kopíruje značku `{@…}` (na 5e.tools ho nenajdeš).
 - Tvory odvozené od jiných (`_copy`) skládá podle dat. Šablony (třeba rasové u některých NPC z PaBTSO) databáze nemá – takové statbloky panel označí.
 
 Vykreslování je v `dnd5e.js` (společné pro Kompendium i poznámky). Herní data v repu nejsou, načítají se za běhu tokenem vlastníka.

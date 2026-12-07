@@ -61,7 +61,7 @@
   <div id="side" hidden></div>
 </div>
 
-<script src="dnd5e.js?v=2"></script>
+<script src="dnd5e.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -81,9 +81,10 @@
     const n = load('hk-poznamky-cfg', {}), i = load('hk-obrazky-cfg', {});
     cfg = { repo: n.repo || i.repo || 'KasparAIWork/dnd-handbook', branch: n.branch || 'main', token: n.token || i.token || '', dataRoot: 'DnD zdroje', creatures: 'XMM, PaBTSO', spells: 'XPHB', other: 'XPHB, XDMG, XMM' };
   }
+  if (cfg.homebrew == null) cfg.homebrew = 'Kampaně';
   let st = load(STATE_KEY, { cur: null, fs: 15 });
   document.documentElement.style.setProperty('--fs', (st.fs || 15) + 'px');
-  let files = [], hist = [], fwd = [], side = null, idx = null, idxBusy = null, cur = null;
+  let files = [], hbFiles = [], hist = [], fwd = [], side = null, idx = null, idxBusy = null, cur = null;
 
   const headers = accept => ({ Authorization: `Bearer ${cfg.token}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' });
   function errText(status) {
@@ -113,12 +114,13 @@
       const data = await r.json();
       const rd = (cfg.dataRoot || 'DnD zdroje').replace(/^\/+|\/+$/g, '') + '/';
       files = (data.tree || []).filter(x => x.type === 'blob' && x.path.startsWith(rd) && /\.json$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha }));
+      hbFiles = (data.tree || []).filter(x => x.type === 'blob' && HK5e.isHomebrewPath(x.path, cfg.homebrew)).map(x => ({ path: x.path, sha: x.sha }));
       idx = null;
       if (!files.length) { msg(`Ve složce „${rd.slice(0, -1)}“ nejsou žádné soubory JSON.`, true); return false; }
       msg(''); return true;
     } catch (e) { msg('Nepodařilo se načíst databázi: ' + e.message, true); return false; }
   }
-  const api = HK5e.create({ files: () => files, fetchJson, root: cfg.dataRoot });
+  const api = HK5e.create({ files: () => files, homebrew: () => hbFiles, fetchJson, root: cfg.dataRoot });
   const list = s => String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
   function indexSpec() {
     const other = list(cfg.other);
@@ -147,7 +149,8 @@
       if (!e) { $('view').innerHTML = `<p class="muted">„${esc(ref.n)}“ (${esc(ref.s || '?')}) v databázi není. Zkus tlačítko ↗ nahoře (5e.tools).</p>`; }
       else {
         $('title').textContent = e.name;
-        $('view').innerHTML = api.render(e) + `<div class="foot">${esc(label(e.__type))} · ${esc(e.source)}${e.page ? ', s. ' + esc(e.page) : ''}</div>`;
+        $('view').innerHTML = api.render(e) + `<div class="foot">${esc(label(e.__type))} · ${esc(e.source)}${e.page ? ', s. ' + esc(e.page) : ''}${e.__hb ? ' · vlastní homebrew' : ''}</div>`;
+        cur.hb = !!e.__hb;
       }
       $('main').scrollTop = 0;
     } catch (err) { $('view').innerHTML = ''; msg('Nepodařilo se načíst: ' + err.message, true); }
@@ -188,7 +191,7 @@
       return [sc, x];
     }).sort((a, b) => a[0] - b[0] || a[1].n.localeCompare(b[1].n)).slice(0, 80).map(a => a[1]);
     openSide('search', el('div', { class: 'res' }, hits.length ? hits.map((h, i) => el('a', { class: 'it' + (i === 0 ? ' sel' : ''), onclick: () => { $('search').value = ''; open({ t: h.t, n: h.n, s: h.s }); } },
-      el('span', { class: 'ty' }, label(h.t)), el('span', null, h.n), el('span', { class: 'src' }, h.s))) : el('div', { class: 'muted' }, 'Nic nenalezeno. Hledá se ve zdrojích z nastavení (⚙).')));
+      el('span', { class: 'ty' }, label(h.t)), el('span', null, h.n), el('span', { class: 'src' }, h.hb ? h.s + ' · homebrew' : h.s))) : el('div', { class: 'muted' }, 'Nic nenalezeno. Hledá se ve zdrojích z nastavení (⚙).')));
   }
   function panelUrl(name) {
     const q = new URLSearchParams();
@@ -214,6 +217,7 @@
   function showSettings() {
     const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.dataRoot || 'DnD zdroje' });
     const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
+    const hbIn = el('input', { value: cfg.homebrew || '' });
     const cre = el('input', { value: cfg.creatures || '' }), spe = el('input', { value: cfg.spells || '' }), oth = el('input', { value: cfg.other || '' });
     const out = el('div', { class: 'small' }), out2 = el('div', { class: 'small' }), pre = el('div', { class: 'small' });
     openSide('set', el('div', null,
@@ -233,9 +237,11 @@
       el('div', { class: 'card' }, el('h3', null, 'Kde hledat'),
         el('div', { class: 'row' }, 'Tvorové ', cre), el('div', { class: 'row' }, 'Kouzla ', spe), el('div', { class: 'row' }, 'Ostatní ', oth),
         el('div', { class: 'row' }, el('button', { class: 'on', onclick: () => {
-          Object.assign(cfg, { creatures: cre.value.trim(), spells: spe.value.trim(), other: oth.value.trim() });
-          store(CFG_KEY, cfg); idx = null; out2.textContent = 'Uloženo. Hledání se připraví znovu při dalším hledání.'; out2.style.color = 'var(--green)';
+          Object.assign(cfg, { creatures: cre.value.trim(), spells: spe.value.trim(), other: oth.value.trim(), homebrew: hbIn.value.trim().replace(/^\/+|\/+$/g, '') });
+          store(CFG_KEY, cfg); idx = null; loadTree(); out2.textContent = 'Uloženo. Hledání se připraví znovu při dalším hledání.'; out2.style.color = 'var(--green)';
         } }, 'Uložit')), out2,
+        el('div', { class: 'row' }, 'Homebrew ', hbIn),
+        el('div', { class: 'small muted' }, 'Homebrew = soubory JSON ve formátu 5etools ve složkách „__Homebrew“ uvnitř zadané složky vaultu (výchozí Kampaně). Prohledávají se vždy celé a mají přednost, když odkaz míří na jejich zdroj.'),
         el('div', { class: 'small muted' }, 'Zkratky zdrojů oddělené čárkou (XMM = Monster Manual 2025, XPHB = Player’s Handbook 2024, XDMG = Dungeon Master’s Guide 2024, PaBTSO = Phandelver and Below). Prázdné pole = všechny zdroje (u tvorů přes 200 souborů, první hledání pak trvá déle). Omezení platí jen pro hledání – odkazy z poznámek najdou cokoli z databáze.')),
       el('div', { class: 'card' }, el('h3', null, 'Na sezení'),
         el('div', { class: 'row' }, el('button', { onclick: async () => { idx = null; try { await ensureIndex(); pre.textContent = `Hotovo: ${idx.length} položek připraveno i bez internetu.`; pre.style.color = 'var(--green)'; } catch (e) { pre.textContent = '⚠ ' + e.message; } } }, 'Stáhnout dopředu')), pre,
@@ -256,7 +262,8 @@
   });
   $('btnCopy').addEventListener('click', async () => {
     if (!cur) return;
-    const md = `[${$('title').textContent}](${HK5e.urlFor(cur)})`;
+    // homebrew na 5e.tools není, proto se kopíruje jako značka; oficiální obsah jako odkaz na 5e.tools
+    const md = cur.hb ? HK5e.tagFor(cur) : `[${$('title').textContent}](${HK5e.urlFor(cur)})`;
     try { await navigator.clipboard.writeText(md); msg('Odkaz zkopírován – vlož ho do poznámky v Obsidianu: ' + md); }
     catch (e) { msg('Zkopíruj ručně: ' + md); }
     setTimeout(() => msg(''), 6000);

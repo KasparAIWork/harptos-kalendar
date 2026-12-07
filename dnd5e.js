@@ -508,8 +508,10 @@
   }
 
   // ---------- přístup k datům ----------
-  /* opts.files(): [{path, sha}] – soubory repozitáře; opts.fetchJson(file) → objekt; opts.root – složka s daty */
+  /* opts.files(): [{path, sha}] – soubory databáze; opts.homebrew(): [{path, sha}] – vlastní soubory ve formátu 5etools;
+     opts.fetchJson(file) → objekt; opts.root – složka s daty */
   function create(opts) {
+    const hbFiles = () => (opts.homebrew ? opts.homebrew() : []) || [];
     const rootDir = () => (opts.root || 'DnD zdroje').replace(/^\/+|\/+$/g, '');
     const mem = new Map();
     let fmap = null, fcount = -1;
@@ -556,12 +558,19 @@
       }
       return best;
     }
+    const markHb = e => (e ? Object.assign(e, { __hb: true }) : e);
     async function findRaw(type, name, source) {
       const T = TYPES[type]; if (!T) return null;
       const want = source ? srcKey(source) : '';
-      if (T.files) return scan(type, filesOf(type), name, want || srcKey(T.def));
-      if (want) { const e = await scan(type, filesOf(type, want), name, want); if (e) return e; }
-      for (const s of T.fb || []) { const e = await scan(type, filesOf(type, s), name, ''); if (e) return e; }
+      const hb = hbFiles();
+      // vlastní homebrew má přednost, když odkaz míří na jeho zdroj
+      if (hb.length && want) { const h = await scan(type, hb, name, want); if (h && srcKey(h.source) === want) return markHb(h); }
+      if (T.files) { const e = await scan(type, filesOf(type), name, want || srcKey(T.def)); if (e) return e; }
+      else {
+        if (want) { const e = await scan(type, filesOf(type, want), name, want); if (e) return e; }
+        for (const s of T.fb || []) { const e = await scan(type, filesOf(type, s), name, ''); if (e) return e; }
+      }
+      if (hb.length) { const h = await scan(type, hb, name, ''); if (h) return markHb(h); }
       return null;
     }
     async function resolve(type, e, depth = 0) {
@@ -588,6 +597,7 @@
       if (!raw) return null;
       const e = await resolve(type, raw);
       e.__type = type === 'condition' && raw.__key && raw.__key !== 'condition' ? raw.__key : type;
+      if (raw.__hb) e.__hb = true;
       return e;
     }
     function render(e) {
@@ -617,6 +627,19 @@
           const k = t + '|' + norm(e.name) + '|' + srcKey(e.source);
           if (seen.has(k)) continue; seen.add(k);
           out.push({ t, n: e.name, s: e.source, l: norm(e.name) });
+        }
+      }
+      // vlastní homebrew – vždy celý
+      for (const f of hbFiles()) {
+        let json; try { json = await loadFile(f); } catch (e) { continue; }
+        for (const [type, keys] of [['creature', ['monster']], ['spell', ['spell']], ['item', ['item', 'baseitem']], ['condition', ['condition', 'status', 'disease']], ['action', ['action']], ['variantrule', ['variantrule']]]) {
+          for (const key of keys) for (const e of json[key] || []) {
+            if (!e || !e.name) continue;
+            const t = type === 'condition' ? key : type;
+            const k = t + '|' + norm(e.name) + '|' + srcKey(e.source);
+            if (seen.has(k)) continue; seen.add(k);
+            out.push({ t, n: e.name, s: e.source || 'homebrew', l: norm(e.name), hb: true });
+          }
         }
       }
       return out;
@@ -763,5 +786,12 @@
     return { show, close, el: box };
   }
 
-  root.HK5e = { create, refFromUrl, urlFor, ri, plain, roll, toast, attach, popup, injectCss, TYPES, ENTITY_RE: /\{@(creature|spell|item|condition|status|disease|action|variantrule|sense|skill|hazard|trap)\s+([^}]+)\}/g, refLink };
+  // soubor s vlastním homebrew: JSON ve složce __Homebrew pod zadanou složkou (výchozí Kampaně)
+  function isHomebrewPath(path, prefix) {
+    prefix = String(prefix == null ? 'Kampaně' : prefix).replace(/^\/+|\/+$/g, '');
+    return /\.json$/i.test(path) && (!prefix || path === prefix || path.startsWith(prefix + '/')) && /(^|\/)__Homebrew\//i.test(path);
+  }
+  const tagFor = ref => `{@${ref.t} ${ref.n}|${ref.s}}`;
+
+  root.HK5e = { create, isHomebrewPath, tagFor, refFromUrl, urlFor, ri, plain, roll, toast, attach, popup, injectCss, TYPES, ENTITY_RE: /\{@(creature|spell|item|condition|status|disease|action|variantrule|sense|skill|hazard|trap)\s+([^}]+)\}/g, refLink };
 })(typeof window !== 'undefined' ? window : globalThis);
