@@ -85,8 +85,14 @@
   .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
   .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
   .row input { flex: 1; min-width: 10em; }
-  #lightbox { position: absolute; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center; cursor: zoom-out; z-index: 5; }
-  #lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .hkz-stage { overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+  .hkz-stage.hkz-drag { cursor: grabbing; }
+  .hkz-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none !important; max-height: none !important; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .zctl { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; background: rgba(34,34,34,.85); border-radius: 4px; padding: 3px; z-index: 3; }
+  .zctl button { padding: 1px 8px; }
+  .zctl .pct { font-size: 12px; min-width: 3.4em; text-align: center; color: var(--muted); }
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 5; }
+  #lbStage { position: absolute; inset: 0; }
   #msg { padding: 10px 14px; }
 </style>
 </head>
@@ -108,9 +114,12 @@
   <div id="msg" class="muted" hidden></div>
   <div id="note"></div>
   <div id="side" hidden></div>
-  <div id="lightbox" hidden><img alt=""></div>
+  <div id="lightbox" hidden><div id="lbStage"><img id="lbImg" alt="">
+    <div class="zctl"><button id="lbOut" title="Oddálit (−)">−</button><span class="pct" id="lbPct"></span><button id="lbIn" title="Přiblížit (+)">+</button><button id="lbFit" title="Celý obrázek (0)">⤢</button><button id="lbClose" title="Zavřít (Esc)">✕</button></div>
+  </div></div>
 </div>
 
+<script src="zoom.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -614,7 +623,7 @@
         } }, 'Stáhnout přípravu dopředu')), cacheInfo,
         el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
       el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
-        el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší. Do vaultu se nic nezapisuje.'),
+        el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší, tam Ctrl + kolečko přibližuje, tažení posouvá, Esc zavře. Do vaultu se nic nezapisuje.'),
         el('div', { class: 'small', style: 'margin-top:6px' }, 'Víc panelů vedle sebe: na konec adresy přidej ?panel=… (třeba ?panel=scena a ?panel=npc). Každý panel si pak pamatuje svou poznámku. S &note=Název poznámky se prázdný panel otevře rovnou na ní, s &note=Poznámka&oddil=Nadpis jen na tom oddílu, s &target=jméno posílá odkazy do jiného panelu.'),
         el('div', { class: 'small', style: 'margin-top:6px' }, 'Zaškrtávací položky jdou odškrtávat. Stav se ukládá jen v prohlížeči (do vaultu se nic nezapisuje) a je stejný ve všech panelech.'),
         el('div', { class: 'small muted' }, 'Tento panel: ' + (PANEL || 'výchozí (bez ?panel=)')))));
@@ -652,9 +661,21 @@
       return;
     }
     const img = e.target.closest('img.nimg');
-    if (img && img.src) { $('lightbox').querySelector('img').src = img.src; $('lightbox').hidden = false; $('lightbox').style.top = $('main').scrollTop + 'px'; }
+    if (img && img.src) { $('lightbox').hidden = false; $('lbImg').src = img.src; requestAnimationFrame(() => LZ.reset()); }
   });
-  $('lightbox').addEventListener('click', () => { $('lightbox').hidden = true; });
+  const LZ = HKZoom($('lbStage'), $('lbImg'), { onChange: pct => { $('lbPct').textContent = pct + ' %'; } });
+  const closeLb = () => { $('lightbox').hidden = true; };
+  $('lbIn').addEventListener('click', () => LZ.zoomIn());
+  $('lbOut').addEventListener('click', () => LZ.zoomOut());
+  $('lbFit').addEventListener('click', () => LZ.reset());
+  $('lbClose').addEventListener('click', closeLb);
+  document.addEventListener('keydown', e => {
+    if ($('lightbox').hidden || e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape') closeLb();
+    else if (e.key === '+' || e.key === '=') LZ.zoomIn();
+    else if (e.key === '-') LZ.zoomOut();
+    else if (e.key === '0') LZ.reset();
+  });
   $('back').addEventListener('click', async () => {
     const h = hist.pop(); if (!h) return;
     fwd.push({ path: curPath, top: $('main').scrollTop, only: st.only || '' });

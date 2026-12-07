@@ -18,17 +18,25 @@
   .bar .grow { flex: 1; min-width: 6em; }
   .groups { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .groups button { font-size: 12px; padding: 1px 8px; }
+  body.compact .groups, body.compact #search { display: none; }
+  body.compact .bar { padding: 3px 6px; justify-content: flex-end; }
+  .bar .grp { display: none; flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.compact .bar .grp { display: block; }
   .groups .n { color: var(--muted); margin-left: 4px; }
   .groups .lbl { font-size: 11px; color: var(--muted); align-self: center; margin-right: 2px; }
   .groups .sep { flex-basis: 100%; height: 0; }
   #viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; background: #1a1a1a; cursor: zoom-in; }
-  #stage.zoom { cursor: zoom-out; overflow: auto; display: block; }
-  #stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-  #stage.zoom img { max-width: none; max-height: none; }
-  .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 6px 10px; background: rgba(34,34,34,.75); }
+  .hkz-stage { overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+  .hkz-stage.hkz-drag { cursor: grabbing; }
+  .hkz-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none !important; max-height: none !important; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .zctl { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; background: rgba(34,34,34,.85); border-radius: 4px; padding: 3px; z-index: 3; }
+  .zctl button { padding: 1px 8px; }
+  .zctl .pct { font-size: 12px; min-width: 3.4em; text-align: center; color: var(--muted); }
+  #stage { flex: 1; min-height: 0; position: relative; background: #1a1a1a; }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 6px 10px; background: rgba(34,34,34,.75); z-index: 2; }
   #prev { left: 6px; } #next { right: 6px; }
-  #stage.zoom .nav { display: none; }
+  #stage.hkz-zoomed .nav { opacity: .35; }
+  #stage.hkz-zoomed .nav:hover { opacity: 1; }
   .caption { padding: 5px 10px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
   .caption b { font-weight: 600; color: var(--gold); flex: 1; }
   .muted { color: var(--muted); } .small { font-size: 12px; }
@@ -49,7 +57,9 @@
 <body>
 <div class="bar">
   <input id="search" class="grow" placeholder="Hledat obrázek">
+  <span class="grp" id="grpName"></span>
   <button id="btnGrid" title="Přehled všech obrázků">▦ Přehled</button>
+  <button id="btnCompact" title="Skrýt skupiny (víc místa pro obrázek)">▴</button>
   <button id="btnSet" title="Nastavení">⚙</button>
 </div>
 <div class="groups" id="groups"></div>
@@ -60,6 +70,7 @@
     <img id="img" alt="">
     <button class="nav" id="prev" aria-label="Předchozí">‹</button>
     <button class="nav" id="next" aria-label="Další">›</button>
+    <div class="zctl"><button id="zOut" title="Oddálit (−)">−</button><span class="pct" id="zPct"></span><button id="zIn" title="Přiblížit (+)">+</button><button id="zFit" title="Celý obrázek (0)">⤢</button></div>
   </div>
   <div class="caption"><b id="cap"></b><span class="muted small" id="pos"></span></div>
 </div>
@@ -85,12 +96,13 @@
   </div>
   <div class="card">
     <h3>Ovládání</h3>
-    <div class="small">Šipky ← → přepínají obrázky, klik do obrázku přiblíží a oddálí, klávesa G otevře přehled.</div>
+    <div class="small">Šipky ← → přepínají obrázky. <b>Ctrl + kolečko</b> přibližuje k místu kurzoru (i gesto na touchpadu), <b>tažením</b> se přiblížený obrázek posouvá, <b>dvojklik</b> přiblíží / vrátí celý obrázek. Klávesy + − 0 a tlačítka vpravo dole. Klávesa G otevře přehled.</div>
     <div class="small" style="margin-top:6px"><b>Sezení</b> se berou z poznámek ve složkách „S 01 …“ vedle složky s obrázky: každý obrázek vložený do poznámky (<code>![[…]]</code>) se objeví v sezení v pořadí, v jakém je v poznámkách. Poznámky s NPC jsou až na konci. Nic se nepřejmenovává ani nepřesouvá – stačí obrázek vložit do poznámky sezení v Obsidianu.</div>
     <div class="small" style="margin-top:6px"><b>Témata</b> se tvoří z předpony názvu souboru před pomlčkou („Luskan – …“).</div>
   </div>
 </div>
 
+<script src="zoom.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -238,6 +250,17 @@
       ...names.map(g => chip(g, g, counts[g])));
     $('groups').hidden = !files.length;
   }
+  function setCompact(on) {
+    st.compact = !!on; store(STATE_KEY, st);
+    document.body.classList.toggle('compact', st.compact);
+    $('btnCompact').textContent = st.compact ? '▾' : '▴';
+    $('btnCompact').title = st.compact ? 'Ukázat skupiny a hledání' : 'Skrýt skupiny (víc místa pro obrázek)';
+    updateGrpName();
+  }
+  function updateGrpName() {
+    const s = st.group && st.group.startsWith('sez:') ? st.group.slice(4) : (st.group || 'Vše');
+    $('grpName').textContent = s;
+  }
   function setGroup(g) { st.group = g; store(STATE_KEY, st); applyFilter(false); }
   function applyFilter(keepCurrent) {
     const q = $('search').value.trim().toLowerCase();
@@ -246,7 +269,7 @@
     shown = base.filter(f => !q || f.name.toLowerCase().includes(q));
     const i = keepCurrent && st.sha ? shown.findIndex(f => f.sha === st.sha) : -1;
     cur = i >= 0 ? i : 0;
-    renderGroups(); render();
+    renderGroups(); updateGrpName(); render();
   }
 
   // ---------- zobrazení ----------
@@ -284,7 +307,7 @@
       io.observe(el); return el;
     }));
   }
-  function step(d) { if (!shown.length) return; cur = (cur + d + shown.length) % shown.length; $('stage').classList.remove('zoom'); render(); }
+  function step(d) { if (!shown.length) return; cur = (cur + d + shown.length) % shown.length; render(); }
   function setMode(m) {
     mode = m;
     $('viewer').hidden = m !== 'view'; $('grid').hidden = m !== 'grid'; $('settings').hidden = m !== 'settings';
@@ -323,7 +346,11 @@
   // ---------- ovládání ----------
   $('prev').addEventListener('click', e => { e.stopPropagation(); step(-1); });
   $('next').addEventListener('click', e => { e.stopPropagation(); step(1); });
-  $('stage').addEventListener('click', () => $('stage').classList.toggle('zoom'));
+  const Z = HKZoom($('stage'), $('img'), { onChange: pct => { $('zPct').textContent = pct + ' %'; } });
+  $('zIn').addEventListener('click', () => Z.zoomIn());
+  $('zOut').addEventListener('click', () => Z.zoomOut());
+  $('zFit').addEventListener('click', () => Z.reset());
+  $('btnCompact').addEventListener('click', () => setCompact(!st.compact));
   $('btnGrid').addEventListener('click', () => setMode(mode === 'grid' ? 'view' : 'grid'));
   $('btnSet').addEventListener('click', () => mode === 'settings' ? showView() : showSettings());
   $('search').addEventListener('input', () => applyFilter(false));
@@ -332,7 +359,10 @@
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === 'g' || e.key === 'G') setMode(mode === 'grid' ? 'view' : 'grid');
-    else if (e.key === 'Escape') { $('stage').classList.remove('zoom'); if (mode !== 'view') showView(); }
+    else if (mode === 'view' && (e.key === '+' || e.key === '=')) Z.zoomIn();
+    else if (mode === 'view' && e.key === '-') Z.zoomOut();
+    else if (mode === 'view' && e.key === '0') Z.reset();
+    else if (e.key === 'Escape') { Z.reset(); if (mode !== 'view') showView(); }
   });
   $('sSave').addEventListener('click', () => {
     const repo = $('sRepo').value.trim(), path = $('sPath').value.trim().replace(/^\/+|\/+$/g, ''), token = $('sToken').value.trim();
@@ -344,6 +374,7 @@
   });
   $('sOff').addEventListener('click', () => { cfg = {}; store(CFG_KEY, cfg); files = []; shown = []; renderGroups(); showSettings(); $('sMsg').textContent = 'Odpojeno.'; $('sMsg').style.color = ''; });
 
+  setCompact(st.compact);
   setMode('view');
   loadList();
 })();
