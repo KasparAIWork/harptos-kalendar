@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poznámky z vaultu</title>
+<style>
+  :root { --bg: #222; --panel: #2b2b2b; --line: #3a3a3a; --text: #ddd; --muted: #9a9a9a; --gold: #d9b26f; --red: #e07b7b; --green: #79c27a; --blue: #6ea8dc; --purple: #b38bd6; --fs: 15px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+  button, input { font: inherit; color: var(--text); background: #333; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--gold); }
+  button.on { border-color: var(--gold); color: var(--gold); }
+  button:disabled { opacity: .4; cursor: default; }
+  .bar { display: flex; gap: 5px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .bar .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--gold); }
+  .bar2 { display: flex; gap: 5px; padding: 0 8px 6px; border-bottom: 1px solid var(--line); }
+  .bar2 input { flex: 1; min-width: 0; }
+  #main { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  #note { padding: 10px 16px 40px; font-size: var(--fs); line-height: 1.55; max-width: 60em; }
+  #side { padding: 8px 10px 30px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+
+  /* markdown */
+  #note h1, #note h2, #note h3, #note h4, #note h5, #note h6 { color: var(--gold); line-height: 1.25; margin: 1.2em 0 .45em; font-weight: 600; }
+  #note h1 { font-size: 1.55em; margin-top: .3em; } #note h2 { font-size: 1.3em; border-bottom: 1px solid var(--line); padding-bottom: .15em; }
+  #note h3 { font-size: 1.15em; } #note h4, #note h5, #note h6 { font-size: 1em; }
+  #note p { margin: .45em 0; }
+  #note ul, #note ol { margin: .35em 0; padding-left: 1.5em; }
+  #note li { margin: .15em 0; }
+  #note a { color: var(--blue); text-decoration: none; cursor: pointer; }
+  #note a:hover { text-decoration: underline; }
+  #note a.missing { color: var(--muted); text-decoration: line-through dotted; }
+  #note code { background: #333; border-radius: 3px; padding: 0 4px; font-size: .9em; }
+  #note pre { background: #1b1b1b; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; overflow: auto; white-space: pre-wrap; font-size: .85em; }
+  #note pre code { background: none; padding: 0; }
+  #note blockquote { margin: .5em 0; padding: .1em .9em; border-left: 3px solid #555; color: #cfcfcf; }
+  #note table { border-collapse: collapse; margin: .6em 0; font-size: .92em; display: block; overflow-x: auto; }
+  #note th, #note td { border: 1px solid var(--line); padding: 4px 7px; vertical-align: top; text-align: left; }
+  #note th { background: #2f2f2f; }
+  #note hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  #note mark { background: #6b5a2a; color: #fff; padding: 0 2px; }
+  #note .tag { color: var(--purple); font-size: .9em; }
+  #note img.nimg { max-width: 100%; border-radius: 4px; cursor: zoom-in; display: inline-block; vertical-align: top; background: #1a1a1a; min-height: 40px; }
+  .fm { margin: 0 0 .6em; }
+  .callout { border: 1px solid var(--line); border-left: 4px solid #777; border-radius: 4px; background: #282828; margin: .6em 0; padding: 0; }
+  .callout > .ct, .callout > summary { padding: 5px 10px; font-weight: 600; cursor: default; list-style: none; }
+  .callout > summary { cursor: pointer; }
+  .callout > summary::-webkit-details-marker { display: none; }
+  .callout > summary::before { content: '▸ '; } .callout[open] > summary::before { content: '▾ '; }
+  .callout > .cb { padding: 2px 12px 6px; }
+  .c-quote { border-left-color: var(--gold); background: #2e2a22; }
+  .c-quote > .ct, .c-quote > summary { color: var(--gold); }
+  .c-quote > .cb { font-size: 1.12em; line-height: 1.6; font-family: Georgia, "Times New Roman", serif; color: #efe6d4; }
+  .c-example { border-left-color: var(--purple); } .c-example > .ct, .c-example > summary { color: var(--purple); }
+  .c-info, .c-note { border-left-color: var(--blue); } .c-info > .ct, .c-info > summary, .c-note > .ct, .c-note > summary { color: var(--blue); }
+  .c-tip { border-left-color: var(--green); } .c-tip > .ct, .c-tip > summary { color: var(--green); }
+  .c-danger, .c-warning, .c-important { border-left-color: var(--red); } .c-danger > .ct, .c-danger > summary, .c-warning > .ct, .c-warning > summary, .c-important > .ct, .c-important > summary { color: var(--red); }
+  .tr { border: 1px dashed #4a4a4a; border-radius: 4px; padding: 2px 10px 6px; margin: .6em 0; }
+  .tr > .trh { font-size: 12px; color: var(--muted); margin: 2px 0 2px; }
+
+  /* boční přehledy */
+  .tree details { margin-left: 2px; }
+  .tree summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
+  .tree .it { display: block; padding: 2px 6px; margin-left: 14px; border-radius: 3px; cursor: pointer; color: var(--text); }
+  .tree .it:hover, .res .it:hover { background: #333; }
+  .tree .it.cur { color: var(--gold); }
+  .res .it { display: block; padding: 4px 6px; border-radius: 3px; cursor: pointer; }
+  .res .it .p { color: var(--muted); font-size: 12px; }
+  .toc a { display: block; padding: 2px 4px; cursor: pointer; color: var(--text); text-decoration: none; }
+  .toc a:hover { background: #333; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 10em; }
+  #lightbox { position: absolute; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center; cursor: zoom-out; z-index: 5; }
+  #lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #msg { padding: 10px 14px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="back" title="Zpět" aria-label="Zpět">←</button>
+  <button id="fwd" title="Vpřed" aria-label="Vpřed">→</button>
+  <div class="title" id="title">Poznámky</div>
+  <button id="btnToc" title="Obsah poznámky">≡ Obsah</button>
+  <button id="btnTree" title="Rozcestník poznámek">☰</button>
+  <button id="fsMinus" title="Menší písmo">A−</button>
+  <button id="fsPlus" title="Větší písmo">A+</button>
+  <button id="btnSet" title="Nastavení">⚙</button>
+</div>
+<div class="bar2"><input id="search" placeholder="Hledat poznámku podle názvu" autocomplete="off"></div>
+<div id="main">
+  <div id="msg" class="muted" hidden></div>
+  <div id="note"></div>
+  <div id="side" hidden></div>
+  <div id="lightbox" hidden><img alt=""></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const CFG_KEY = 'hk-poznamky-cfg', STATE_KEY = 'hk-poznamky-state';
+  const IMG_RE = /\.(jpe?g|png|webp|gif|avif|svg)$/i;
+  const $ = id => document.getElementById(id);
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  // token a repo jde převzít z prohlížeče obrázků (stejný web, stejné úložiště)
+  let cfg = load(CFG_KEY, null);
+  if (!cfg) {
+    const img = load('hk-obrazky-cfg', {});
+    cfg = { repo: img.repo || 'KasparAIWork/dnd-handbook', branch: 'main', root: 'Kampaně/K01-  PaB - Phandalin', token: img.token || '' };
+  }
+  let st = load(STATE_KEY, { path: null, fs: 15 });
+  document.documentElement.style.setProperty('--fs', (st.fs || 15) + 'px');
+
+  let notes = [], images = [], byName = new Map(), imgByName = new Map();
+  let curPath = null, hist = [], fwd = [], side = null;
+
+  // ---------- pomocníci ----------
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+  const headers = accept => ({ Authorization: `Bearer ${cfg.token}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' });
+  const baseNoExt = p => p.split('/').pop().replace(/\.md$/i, '');
+  const norm = s => s.normalize('NFC').trim().toLowerCase();
+  function errText(status) {
+    if (status === 401) return 'neplatný nebo prošlý token';
+    if (status === 403) return 'token nemá oprávnění ke čtení';
+    if (status === 404) return 'repo nebo cesta nenalezena, nebo k nim token nemá přístup';
+    return 'chyba ' + status;
+  }
+  function msg(text, bad) { $('msg').hidden = !text; $('msg').textContent = text || ''; $('msg').style.color = bad ? 'var(--red)' : ''; }
+
+  // ---------- mezipaměť (sdílená s prohlížečem obrázků) ----------
+  const cacheKey = (kind, sha) => `${location.origin}/__hk_${kind}/${sha}`;
+  async function cacheGet(kind, sha) { try { const c = await caches.open('hk-obrazky'); const r = await c.match(cacheKey(kind, sha)); return r || null; } catch (e) { return null; } }
+  async function cachePut(kind, sha, body) { try { const c = await caches.open('hk-obrazky'); await c.put(cacheKey(kind, sha), new Response(body)); } catch (e) {} }
+  async function fetchRaw(path) {
+    const r = await fetch(`https://api.github.com/repos/${encPath(cfg.repo)}/contents/${encPath(path)}?ref=${encodeURIComponent(cfg.branch || 'main')}`,
+      { headers: headers('application/vnd.github.raw'), cache: 'no-store' });
+    if (!r.ok) throw new Error(errText(r.status));
+    return r;
+  }
+  const textMem = new Map();
+  async function noteText(n) {
+    if (textMem.has(n.sha)) return textMem.get(n.sha);
+    let r = await cacheGet('md', n.sha), t;
+    if (r) t = await r.text();
+    else { t = await (await fetchRaw(n.path)).text(); await cachePut('md', n.sha, t); }
+    textMem.set(n.sha, t); return t;
+  }
+  const imgUrls = new Map();
+  async function imageUrl(f) {
+    if (imgUrls.has(f.sha)) return imgUrls.get(f.sha);
+    let r = await cacheGet('img', f.sha), blob;
+    if (r) blob = await r.blob();
+    else { blob = await (await fetchRaw(f.path)).blob(); await cachePut('img', f.sha, blob); }
+    const u = URL.createObjectURL(blob); imgUrls.set(f.sha, u); return u;
+  }
+
+  // ---------- strom vaultu ----------
+  async function loadTree() {
+    if (!cfg.token || !cfg.repo) { showSettings(); msg('Nejdřív v nastavení (⚙) připoj vault.'); return false; }
+    msg('Načítám seznam poznámek…');
+    try {
+      const r = await fetch(`https://api.github.com/repos/${encPath(cfg.repo)}/git/trees/${encodeURIComponent(cfg.branch || 'main')}?recursive=1`,
+        { headers: headers('application/vnd.github+json'), cache: 'no-store' });
+      if (!r.ok) throw new Error(errText(r.status));
+      const data = await r.json();
+      const blobs = (data.tree || []).filter(x => x.type === 'blob');
+      notes = blobs.filter(x => /\.md$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha, name: baseNoExt(x.path) }));
+      images = blobs.filter(x => IMG_RE.test(x.path)).map(x => ({ path: x.path, sha: x.sha, name: x.path.split('/').pop() }));
+      byName = new Map(); imgByName = new Map();
+      for (const n of notes) { const k = norm(n.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(n); }
+      for (const f of images) imgByName.set(norm(f.name), f);
+      msg('');
+      return true;
+    } catch (e) { msg('Nepodařilo se načíst vault: ' + e.message, true); return false; }
+  }
+  const inRoot = p => !cfg.root || p === cfg.root || p.startsWith(cfg.root + '/');
+  function resolveNote(target, fromPath) {
+    target = target.replace(/\.md$/i, '').trim();
+    if (!target) return null;
+    if (target.includes('/')) {
+      const t = norm(target);
+      return notes.find(n => norm(n.path.replace(/\.md$/i, '')).endsWith(t)) || null;
+    }
+    const list = byName.get(norm(target));
+    if (!list || !list.length) return null;
+    if (list.length === 1) return list[0];
+    const dir = fromPath ? fromPath.split('/').slice(0, -1).join('/') : '';
+    return list.find(n => n.path.startsWith(dir + '/')) || list.find(n => inRoot(n.path)) || list[0];
+  }
+  function resolveImage(name) { return imgByName.get(norm(name.split('/').pop())) || null; }
+
+  // ---------- markdown (Obsidian) ----------
+  function splitLink(inner) {
+    // inner: "Cíl#Nadpis|Alias" (v tabulkách může být \|)
+    inner = inner.replace(/\\\|/g, '|');
+    const bar = inner.indexOf('|');
+    const target = bar >= 0 ? inner.slice(0, bar) : inner, alias = bar >= 0 ? inner.slice(bar + 1) : '';
+    const hash = target.indexOf('#');
+    return { note: (hash >= 0 ? target.slice(0, hash) : target).trim(), heading: hash >= 0 ? target.slice(hash + 1).replace(/^\^/, '').trim() : '', alias: alias.trim() };
+  }
+  function linkHtml(inner, ctx) {
+    const { note, heading, alias } = splitLink(inner);
+    const n = note ? resolveNote(note, ctx.path) : null;
+    const label = alias || (note ? (heading ? `${note} › ${heading}` : note) : heading);
+    if (note && !n) return `<a class="missing" title="Poznámka ve vaultu není">${esc(label)}</a>`;
+    return `<a data-note="${esc(n ? n.path : ctx.path)}" data-h="${esc(heading)}">${esc(label)}</a>`;
+  }
+  function imgHtml(inner) {
+    const { note, alias } = splitLink(inner);
+    const f = resolveImage(note);
+    if (!f) return `<span class="muted small">[obrázek nenalezen: ${esc(note)}]</span>`;
+    const w = (alias.match(/(\d+)\s*(x\s*\d+)?$/) || [])[1];
+    return `<img class="nimg" data-img="${esc(f.path)}" alt="${esc(note)}"${w ? ` style="width:${+w}px"` : ''}>`;
+  }
+  function inline(src, ctx) {
+    const keep = [];
+    const hold = html => `\u0000${keep.push(html) - 1}\u0000`;
+    let s = src;
+    s = s.replace(/`([^`]+)`/g, (m, c) => hold(`<code>${esc(c)}</code>`));
+    s = s.replace(/!\[\[([^\]]+)\]\]/g, (m, inner) => {
+      const t = splitLink(inner).note;
+      return hold(IMG_RE.test(t) ? imgHtml(inner) : linkHtml(inner, ctx));
+    });
+    s = s.replace(/\[\[([^\]]+)\]\]/g, (m, inner) => hold(linkHtml(inner, ctx)));
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
+      const u = decodeURIComponent(url.trim());
+      if (/^https:\/\//i.test(u)) return hold(`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(alt || u)}</a>`);
+      return hold(imgHtml(u.split('/').pop() + (alt && /^\d+$/.test(alt) ? '|' + alt : '')));
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
+      const u = decodeURIComponent(url.trim());
+      if (/^https?:\/\//i.test(u)) return hold(`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(text)}</a>`);
+      const [p, h] = u.split('#');
+      const n = resolveNote(p.split('/').pop(), ctx.path);
+      return hold(n || !p ? `<a data-note="${esc(n ? n.path : ctx.path)}" data-h="${esc(h || '')}">${esc(text)}</a>` : `<a class="missing">${esc(text)}</a>`);
+    });
+    s = esc(s.replace(/\\\|/g, '|'));
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\s][^_]*?)_(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/==([^=]+)==/g, '<mark>$1</mark>').replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.replace(/(^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu, '$1<span class="tag">#$2</span>');
+    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[+i]);
+  }
+  const slug = t => 'h-' + norm(t.replace(/[*_`=]/g, '')).replace(/\s+/g, '-');
+  const isTableSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  function splitCells(l) {
+    let s = l.trim(); if (s.startsWith('|')) s = s.slice(1); if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = []; let cur = '', depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\' && s[i + 1] === '|') { cur += '\\|'; i++; continue; }
+      if (c === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue; }
+      if (c === ']' && s[i + 1] === ']') { depth = Math.max(0, depth - 1); cur += ']]'; i++; continue; }
+      if (c === '|' && !depth) { cells.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    cells.push(cur);
+    return cells.map(x => x.trim());
+  }
+  function stripFrontmatter(lines) {
+    if (lines[0] && lines[0].trim() === '---') {
+      const end = lines.indexOf('---', 1) >= 0 ? lines.indexOf('---', 1) : lines.findIndex((l, i) => i > 0 && l.trim() === '---');
+      if (end > 0) return { fm: lines.slice(1, end), body: lines.slice(end + 1) };
+    }
+    return { fm: null, body: lines };
+  }
+  function sectionLines(lines, heading) {
+    const want = norm(heading);
+    let start = -1, level = 0, inCode = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*```/.test(lines[i])) inCode = !inCode;
+      if (inCode) continue;
+      const m = lines[i].match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (!m) continue;
+      if (start < 0) { if (norm(m[2]) === want) { start = i; level = m[1].length; } }
+      else if (m[1].length <= level) return lines.slice(start, i);
+    }
+    return start >= 0 ? lines.slice(start) : null;
+  }
+
+  async function renderBlocks(lines, ctx) {
+    const out = [];
+    let i = 0;
+    const para = [];
+    const flush = () => { if (para.length) { out.push(`<p>${para.map(l => inline(l, ctx)).join('<br>')}</p>`); para.length = 0; } };
+    while (i < lines.length) {
+      const line = lines[i];
+      // blok kódu
+      const fence = line.match(/^\s*(```+|~~~+)/);
+      if (fence) {
+        flush(); const code = []; i++;
+        while (i < lines.length && !lines[i].trim().startsWith(fence[1])) code.push(lines[i++]);
+        i++; out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); continue;
+      }
+      if (!line.trim()) { flush(); i++; continue; }
+      // nadpis
+      const hm = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (hm) { flush(); out.push(`<h${hm[1].length} id="${esc(slug(hm[2]))}" data-ht="${esc(norm(hm[2]))}">${inline(hm[2], ctx)}</h${hm[1].length}>`); i++; continue; }
+      // vodorovná čára
+      if (/^\s*(\*\s*\*\s*\*|-\s*-\s*-|_\s*_\s*_)[\s*_-]*$/.test(line)) { flush(); out.push('<hr>'); i++; continue; }
+      // citace a callouty
+      if (/^\s*>/.test(line)) {
+        flush(); const inner = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) inner.push(lines[i++].replace(/^\s*>\s?/, ''));
+        const cm = (inner[0] || '').match(/^\[!([\w-]+)\]([+-]?)\s*(.*)$/);
+        if (cm) {
+          const type = cm[1].toLowerCase(), fold = cm[2], title = cm[3] || cm[1].charAt(0).toUpperCase() + cm[1].slice(1);
+          const body = await renderBlocks(inner.slice(1), ctx);
+          if (fold) out.push(`<details class="callout c-${esc(type)}"${fold === '+' ? ' open' : ''}><summary>${inline(title, ctx)}</summary><div class="cb">${body}</div></details>`);
+          else out.push(`<div class="callout c-${esc(type)}"><div class="ct">${inline(title, ctx)}</div><div class="cb">${body}</div></div>`);
+        } else out.push(`<blockquote>${await renderBlocks(inner, ctx)}</blockquote>`);
+        continue;
+      }
+      // tabulka
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        flush();
+        const head = splitCells(line); i += 2;
+        const rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(splitCells(lines[i++]));
+        out.push(`<table><thead><tr>${head.map(c => `<th>${inline(c, ctx)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      // seznam
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        flush();
+        const items = [];
+        while (i < lines.length) {
+          const l = lines[i];
+          const m = l.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          if (m) { items.push({ ind: m[1].replace(/\t/g, '    ').length, ord: /\d/.test(m[2]), text: m[3], start: parseInt(m[2], 10) }); i++; continue; }
+          if (l.trim() && /^\s{2,}/.test(l) && items.length) { items[items.length - 1].text += '\n' + l.trim(); i++; continue; }
+          break;
+        }
+        out.push(listHtml(items, ctx)); continue;
+      }
+      // samostatné vložení poznámky (transkluze)
+      const em = line.match(/^\s*!\[\[([^\]]+)\]\]\s*$/);
+      if (em && !IMG_RE.test(splitLink(em[1]).note)) { flush(); out.push(await transclude(em[1], ctx)); i++; continue; }
+      para.push(line); i++;
+    }
+    flush();
+    return out.join('\n');
+  }
+  function listHtml(items, ctx) {
+    let html = '', stack = [];
+    const open = it => { const tag = it.ord ? 'ol' : 'ul'; stack.push({ ind: it.ind, tag }); html += it.ord && it.start > 1 ? `<${tag} start="${it.start}">` : `<${tag}>`; };
+    for (const it of items) {
+      if (!stack.length) open(it);
+      else if (it.ind > stack[stack.length - 1].ind) open(it);
+      else {
+        while (stack.length > 1 && it.ind < stack[stack.length - 1].ind) html += `</li></${stack.pop().tag}>`;
+        html += '</li>';
+      }
+      let t = it.text, box = '';
+      const cb = t.match(/^\[([ xX])\]\s+(.*)$/s);
+      if (cb) { box = cb[1] === ' ' ? '☐ ' : '☑ '; t = cb[2]; }
+      html += `<li>${box}${t.split('\n').map(x => inline(x, ctx)).join('<br>')}`;
+    }
+    while (stack.length) html += `</li></${stack.pop().tag}>`;
+    return html;
+  }
+  async function transclude(inner, ctx) {
+    const { note, heading } = splitLink(inner);
+    const n = note ? resolveNote(note, ctx.path) : notes.find(x => x.path === ctx.path);
+    const label = esc(note ? (heading ? `${note} › ${heading}` : note) : heading);
+    if (!n) return `<div class="tr"><div class="trh">vloženo: <a class="missing">${label}</a></div></div>`;
+    const key = n.path + '#' + heading;
+    if (ctx.depth >= 3 || ctx.seen.has(key)) return `<div class="tr"><div class="trh">vloženo: <a data-note="${esc(n.path)}" data-h="${esc(heading)}">${label}</a></div></div>`;
+    let lines;
+    try { lines = stripFrontmatter((await noteText(n)).split(/\r?\n/)).body; } catch (e) { return `<div class="tr muted small">${label}: ${esc(e.message)}</div>`; }
+    if (heading) {
+      const sec = sectionLines(lines, heading);
+      lines = sec ? sec.slice(1) : null;
+    }
+    const sub = { path: n.path, depth: ctx.depth + 1, seen: new Set([...ctx.seen, key]) };
+    const body = lines ? await renderBlocks(lines, sub) : `<p class="muted small">Oddíl „${esc(heading)}“ v poznámce není.</p>`;
+    return `<div class="tr"><div class="trh">vloženo z <a data-note="${esc(n.path)}" data-h="${esc(heading)}">${label}</a></div>${body}</div>`;
+  }
+
+  // ---------- zobrazení poznámky ----------
+  async function openNote(path, heading, push = true) {
+    const n = notes.find(x => x.path === path);
+    if (!n) { msg('Poznámka nenalezena: ' + path, true); return; }
+    if (push && curPath && (curPath !== path || heading)) { hist.push({ path: curPath, top: $('main').scrollTop }); fwd = []; }
+    curPath = path; st.path = path; store(STATE_KEY, st);
+    closeSide();
+    $('title').textContent = n.name; $('title').title = n.path;
+    msg(''); $('note').innerHTML = '<p class="muted">Načítám…</p>';
+    try {
+      const all = (await noteText(n)).split(/\r?\n/);
+      const { fm, body } = stripFrontmatter(all);
+      let html = '';
+      const tags = fm ? (fm.join('\n').match(/^tags:\s*\[?([^\]\n]*)\]?/m) || [])[1] : '';
+      if (tags) html += `<div class="fm">${tags.split(',').map(t => t.trim()).filter(Boolean).map(t => `<span class="tag">#${esc(t)}</span>`).join(' ')}</div>`;
+      html += await renderBlocks(body, { path: n.path, depth: 0, seen: new Set([n.path + '#']) });
+      if (curPath !== path) return;
+      $('note').innerHTML = html;
+      loadImages($('note'));
+      if (heading) jumpTo(heading); else $('main').scrollTop = 0;
+    } catch (e) { $('note').innerHTML = ''; msg('Poznámka se nenačetla: ' + e.message, true); }
+    updateNav();
+  }
+  function jumpTo(heading) {
+    const want = norm(heading);
+    const el = [...$('note').querySelectorAll('[data-ht]')].find(h => h.dataset.ht === want);
+    if (el) { el.scrollIntoView({ block: 'start' }); const d = el.closest('details'); if (d) d.open = true; }
+  }
+  function loadImages(root) {
+    for (const img of root.querySelectorAll('img[data-img]')) {
+      const f = images.find(x => x.path === img.dataset.img);
+      if (f) imageUrl(f).then(u => { img.src = u; }).catch(() => { img.alt = 'obrázek se nenačetl'; });
+    }
+  }
+  function updateNav() { $('back').disabled = !hist.length; $('fwd').disabled = !fwd.length; }
+
+  // ---------- boční přehledy: rozcestník, obsah, hledání, nastavení ----------
+  function openSide(kind, node) {
+    side = kind; $('side').replaceChildren(node); $('side').hidden = false; $('note').hidden = true;
+    for (const [id, k] of [['btnTree', 'tree'], ['btnToc', 'toc'], ['btnSet', 'set']]) $(id).classList.toggle('on', side === k);
+    $('main').scrollTop = 0;
+  }
+  function closeSide() {
+    side = null; $('side').hidden = true; $('note').hidden = false;
+    for (const id of ['btnTree', 'btnToc', 'btnSet']) $(id).classList.remove('on');
+  }
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+    for (const c of kids.flat()) if (c != null) e.append(c);
+    return e;
+  }
+  function showTree() {
+    const list = notes.filter(n => inRoot(n.path));
+    const rootDepth = cfg.root ? cfg.root.split('/').length : 0;
+    const tree = { dirs: new Map(), files: [] };
+    for (const n of list) {
+      const parts = n.path.split('/').slice(rootDepth, -1);
+      let node = tree;
+      for (const p of parts) { if (!node.dirs.has(p)) node.dirs.set(p, { dirs: new Map(), files: [] }); node = node.dirs.get(p); }
+      node.files.push(n);
+    }
+    const curDir = curPath ? curPath.split('/').slice(rootDepth, -1).join('/') : '';
+    const build = (node, prefix) => [
+      ...[...node.dirs.entries()].sort((a, b) => a[0].localeCompare(b[0], 'cs')).map(([name, sub]) => {
+        const full = prefix ? prefix + '/' + name : name;
+        const d = el('details', null, el('summary', null, '📁 ' + name), ...build(sub, full));
+        if (curDir === full || curDir.startsWith(full + '/')) d.open = true;
+        return d;
+      }),
+      ...node.files.sort((a, b) => a.name.localeCompare(b.name, 'cs')).map(n => el('a', { class: 'it' + (n.path === curPath ? ' cur' : ''), onclick: () => openNote(n.path) }, n.name)),
+    ];
+    openSide('tree', el('div', { class: 'tree' }, el('div', { class: 'small muted', style: 'margin-bottom:6px' }, cfg.root || 'celý vault'), ...build(tree, '')));
+  }
+  function showToc() {
+    const hs = [...$('note').querySelectorAll('h1, h2, h3, h4')];
+    if (!curPath || !hs.length) { openSide('toc', el('div', { class: 'muted' }, 'Poznámka nemá nadpisy.')); return; }
+    const box = el('div', { class: 'toc' }, ...hs.map(h => el('a', { style: `padding-left:${(+h.tagName[1] - 1) * 12 + 4}px`, onclick: () => { closeSide(); jumpTo(h.dataset.ht); } }, h.textContent)));
+    openSide('toc', box);
+  }
+  function showSearch(q) {
+    q = norm(q);
+    if (!q) { if (side === 'search') closeSide(); return; }
+    const words = q.split(/\s+/);
+    const hits = notes.filter(n => words.every(w => norm(n.path).includes(w)))
+      .sort((a, b) => (inRoot(b.path) - inRoot(a.path)) || a.name.localeCompare(b.name, 'cs')).slice(0, 60);
+    openSide('search', el('div', { class: 'res' }, hits.length ? hits.map(n => el('a', { class: 'it', onclick: () => { $('search').value = ''; openNote(n.path); } },
+      n.name, el('div', { class: 'p' }, n.path.split('/').slice(0, -1).join(' / ')))) : el('div', { class: 'muted' }, 'Nic nenalezeno.')));
+  }
+  function showSettings() {
+    const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.root || '' });
+    const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
+    const out = el('div', { class: 'small' });
+    const cacheInfo = el('div', { class: 'small' });
+    openSide('set', el('div', null,
+      el('div', { class: 'card' }, el('h3', null, 'Vault na GitHubu'),
+        el('div', { class: 'row' }, 'Repo ', repo), el('div', { class: 'row' }, 'Větev ', branch),
+        el('div', { class: 'row' }, 'Složka ', root), el('div', { class: 'row' }, 'Token ', token),
+        el('div', { class: 'row' }, el('button', { class: 'on', onclick: async () => {
+          cfg = { repo: repo.value.trim(), branch: branch.value.trim() || 'main', root: root.value.trim().replace(/^\/+|\/+$/g, ''), token: token.value.trim() || cfg.token };
+          store(CFG_KEY, cfg); out.textContent = 'Připojuji…';
+          if (await loadTree()) { out.textContent = `Připojeno: ${notes.filter(n => inRoot(n.path)).length} poznámek ve složce, ${notes.length} ve vaultu.`; out.style.color = 'var(--green)'; }
+          else { out.textContent = '⚠ ' + $('msg').textContent; out.style.color = 'var(--red)'; }
+        } }, 'Připojit')), out,
+        el('div', { class: 'small muted' }, 'Stačí token jen pro čtení (Contents: Read-only). Pokud už je nastavený prohlížeč obrázků, token se převezme od něj. Složka určuje rozcestník, hledání i odkazy fungují v celém vaultu.')),
+      el('div', { class: 'card' }, el('h3', null, 'Na sezení'),
+        el('div', { class: 'row' }, el('button', { onclick: async () => {
+          const list = notes.filter(n => inRoot(n.path)); let i = 0, bad = 0;
+          for (const n of list) { try { await noteText(n); } catch (e) { bad++; } cacheInfo.textContent = `Poznámky ${++i} / ${list.length}…`; }
+          const imgs = new Set();
+          for (const n of list) { const t = textMem.get(n.sha) || ''; for (const m of t.matchAll(/!\[\[([^\]]+)\]\]/g)) { const f = resolveImage(splitLink(m[1]).note); if (f) imgs.add(f); } }
+          let j = 0; for (const f of imgs) { try { await imageUrl(f); } catch (e) { bad++; } cacheInfo.textContent = `Obrázky ${++j} / ${imgs.size}…`; }
+          cacheInfo.textContent = `Hotovo: ${list.length} poznámek a ${imgs.size} obrázků připraveno` + (bad ? `, ${bad} se nepodařilo.` : '.');
+        } }, 'Stáhnout přípravu dopředu')), cacheInfo,
+        el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
+      el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
+        el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší. Do vaultu se nic nezapisuje.'))));
+  }
+
+  // ---------- události ----------
+  $('note').addEventListener('click', e => {
+    const a = e.target.closest('a[data-note]');
+    if (a) { e.preventDefault(); if (a.dataset.note === curPath && a.dataset.h) { hist.push({ path: curPath, top: $('main').scrollTop }); fwd = []; updateNav(); jumpTo(a.dataset.h); } else openNote(a.dataset.note, a.dataset.h); return; }
+    const img = e.target.closest('img.nimg');
+    if (img && img.src) { $('lightbox').querySelector('img').src = img.src; $('lightbox').hidden = false; $('lightbox').style.top = $('main').scrollTop + 'px'; }
+  });
+  $('lightbox').addEventListener('click', () => { $('lightbox').hidden = true; });
+  $('back').addEventListener('click', async () => {
+    const h = hist.pop(); if (!h) return;
+    fwd.push({ path: curPath, top: $('main').scrollTop });
+    await openNote(h.path, '', false); $('main').scrollTop = h.top || 0; updateNav();
+  });
+  $('fwd').addEventListener('click', async () => {
+    const h = fwd.pop(); if (!h) return;
+    hist.push({ path: curPath, top: $('main').scrollTop });
+    await openNote(h.path, '', false); $('main').scrollTop = h.top || 0; updateNav();
+  });
+  $('btnTree').addEventListener('click', () => side === 'tree' ? closeSide() : showTree());
+  $('btnToc').addEventListener('click', () => side === 'toc' ? closeSide() : showToc());
+  $('btnSet').addEventListener('click', () => side === 'set' ? closeSide() : showSettings());
+  $('search').addEventListener('input', e => showSearch(e.target.value));
+  $('search').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; closeSide(); } });
+  const setFs = v => { st.fs = Math.max(11, Math.min(24, v)); store(STATE_KEY, st); document.documentElement.style.setProperty('--fs', st.fs + 'px'); };
+  $('fsMinus').addEventListener('click', () => setFs((st.fs || 15) - 1));
+  $('fsPlus').addEventListener('click', () => setFs((st.fs || 15) + 1));
+
+  (async () => {
+    updateNav();
+    if (!(await loadTree())) return;
+    if (!load(CFG_KEY, null)) store(CFG_KEY, cfg);
+    if (st.path && notes.some(n => n.path === st.path)) openNote(st.path, '', false);
+    else showTree();
+  })();
+})();
+</script>
+</body>
+</html>

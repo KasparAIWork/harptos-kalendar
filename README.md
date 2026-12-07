@@ -23,6 +23,11 @@ Druhý nástroj na stejném webu: https://kasparaiwork.github.io/harptos-kalenda
 
 Soukromý prohlížeč obrázků pro DM – ukazuje obrázky ze složky v soukromém repu (vault), podle kterých se popisuje prostředí. Skupiny se tvoří z předpony názvu souboru před pomlčkou („Luskan – One-Eyed Jax“ → skupina Luskan). Šipky přepínají, klik přiblíží, přehled ukáže dlaždice. Obrázky jde stáhnout dopředu do prohlížeče, aby se u stolu přepínaly hned. Potřebuje token jen pro čtení (Contents: Read-only) k repu s obrázky.
 
+## Poznámky z vaultu
+Třetí nástroj: https://kasparaiwork.github.io/harptos-kalendar/poznamky.html
+
+Čtečka poznámek z Obsidianu (jen čtení) pro DM Screen. Umí callouty včetně sbalovacích, texty „Nahlas“ zvýrazněné pro předčítání, tabulky, odkazy `[[…]]` včetně odkazů na nadpisy a aliasů, vkládání částí jiných poznámek (`![[Poznámka#Nadpis]]`), obrázky, rozcestník složek, obsah poznámky, hledání v celém vaultu, historii zpět/vpřed a velikost písma. Poznámky a obrázky jde stáhnout dopředu. Token převezme od prohlížeče obrázků (stejný web).
+
 ## Data
 V tomto repozitáři je jen kód – žádná data kampaně.
 
