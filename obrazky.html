@@ -22,6 +22,10 @@
   body.compact .bar { padding: 3px 6px; justify-content: flex-end; }
   .bar .grp { display: none; flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.compact .bar .grp { display: block; }
+  body.focus .bar, body.focus .groups, body.focus .caption, body.focus .nav, body.focus .zctl, body.focus #msg { display: none !important; }
+  #focusOff { display: none; position: absolute; top: 5px; right: 5px; z-index: 4; padding: 1px 7px; font-size: 13px; opacity: .3; background: rgba(34,34,34,.8); }
+  #focusOff:hover { opacity: 1; }
+  body.focus #focusOff { display: block; }
   .groups .n { color: var(--muted); margin-left: 4px; }
   .groups .lbl { font-size: 11px; color: var(--muted); align-self: center; margin-right: 2px; }
   .groups .sep { flex-basis: 100%; height: 0; }
@@ -60,6 +64,7 @@
   <span class="grp" id="grpName"></span>
   <button id="btnGrid" title="Přehled všech obrázků">▦ Přehled</button>
   <button id="btnCompact" title="Skrýt skupiny (víc místa pro obrázek)">▴</button>
+  <button id="btnFocus" title="Jen obrázek – schovat všechno ovládání (F)">⛶</button>
   <button id="btnSet" title="Nastavení">⚙</button>
 </div>
 <div class="groups" id="groups"></div>
@@ -70,6 +75,7 @@
     <img id="img" alt="">
     <button class="nav" id="prev" aria-label="Předchozí">‹</button>
     <button class="nav" id="next" aria-label="Další">›</button>
+    <button id="focusOff" title="Ukázat ovládání (F)">☰</button>
     <div class="zctl"><button id="zOut" title="Oddálit (−)">−</button><span class="pct" id="zPct"></span><button id="zIn" title="Přiblížit (+)">+</button><button id="zFit" title="Celý obrázek (0)">⤢</button></div>
   </div>
   <div class="caption"><b id="cap"></b><span class="muted small" id="pos"></span></div>
@@ -97,6 +103,7 @@
   <div class="card">
     <h3>Ovládání</h3>
     <div class="small">Šipky ← → přepínají obrázky. <b>Ctrl + kolečko</b> přibližuje k místu kurzoru (i gesto na touchpadu), <b>tažením</b> se přiblížený obrázek posouvá, <b>dvojklik</b> přiblíží / vrátí celý obrázek. Klávesy + − 0 a tlačítka vpravo dole. Klávesa G otevře přehled.</div>
+    <div class="small" style="margin-top:6px"><b>⛶ Jen obrázek</b> (klávesa F) schová všechno ovládání a obrázek vyplní celý panel – třeba na mapu, která je na očích celé sezení. Přibližování a tažení dál fungují. Ovládání vrátí malé tlačítko ☰ vpravo nahoře.</div>
     <div class="small" style="margin-top:6px"><b>Sezení</b> se berou z poznámek ve složkách „S 01 …“ vedle složky s obrázky: každý obrázek vložený do poznámky (<code>![[…]]</code>) se objeví v sezení v pořadí, v jakém je v poznámkách. Poznámky s NPC jsou až na konci. Nic se nepřejmenovává ani nepřesouvá – stačí obrázek vložit do poznámky sezení v Obsidianu.</div>
     <div class="small" style="margin-top:6px"><b>Témata</b> se tvoří z předpony názvu souboru před pomlčkou („Luskan – …“).</div>
   </div>
@@ -351,6 +358,13 @@
   $('zOut').addEventListener('click', () => Z.zoomOut());
   $('zFit').addEventListener('click', () => Z.reset());
   $('btnCompact').addEventListener('click', () => setCompact(!st.compact));
+  function setFocus(on) {
+    st.focus = !!on; store(STATE_KEY, st);
+    document.body.classList.toggle('focus', st.focus);
+    if (st.focus && mode !== 'view') setMode('view');
+  }
+  $('btnFocus').addEventListener('click', () => setFocus(true));
+  $('focusOff').addEventListener('click', e => { e.stopPropagation(); setFocus(false); });
   $('btnGrid').addEventListener('click', () => setMode(mode === 'grid' ? 'view' : 'grid'));
   $('btnSet').addEventListener('click', () => mode === 'settings' ? showView() : showSettings());
   $('search').addEventListener('input', () => applyFilter(false));
@@ -358,6 +372,8 @@
     if (e.target.tagName === 'INPUT') return;
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === 'f' || e.key === 'F') setFocus(!st.focus);
+    else if (st.focus) { /* v režimu jen obrázek ostatní klávesy kromě zoomu nedělají nic */ if (e.key === '+' || e.key === '=') Z.zoomIn(); else if (e.key === '-') Z.zoomOut(); else if (e.key === '0') Z.reset(); return; }
     else if (e.key === 'g' || e.key === 'G') setMode(mode === 'grid' ? 'view' : 'grid');
     else if (mode === 'view' && (e.key === '+' || e.key === '=')) Z.zoomIn();
     else if (mode === 'view' && e.key === '-') Z.zoomOut();
@@ -375,6 +391,7 @@
   $('sOff').addEventListener('click', () => { cfg = {}; store(CFG_KEY, cfg); files = []; shown = []; renderGroups(); showSettings(); $('sMsg').textContent = 'Odpojeno.'; $('sMsg').style.color = ''; });
 
   setCompact(st.compact);
+  setFocus(st.focus);
   setMode('view');
   loadList();
 })();
