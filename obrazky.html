@@ -19,6 +19,8 @@
   .groups { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .groups button { font-size: 12px; padding: 1px 8px; }
   .groups .n { color: var(--muted); margin-left: 4px; }
+  .groups .lbl { font-size: 11px; color: var(--muted); align-self: center; margin-right: 2px; }
+  .groups .sep { flex-basis: 100%; height: 0; }
   #viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; background: #1a1a1a; cursor: zoom-in; }
   #stage.zoom { cursor: zoom-out; overflow: auto; display: block; }
@@ -83,7 +85,9 @@
   </div>
   <div class="card">
     <h3>Ovládání</h3>
-    <div class="small">Šipky ← → přepínají obrázky, klik do obrázku přiblíží a oddálí, klávesa G otevře přehled. Skupiny se tvoří z předpony názvu souboru před pomlčkou („Luskan – …“).</div>
+    <div class="small">Šipky ← → přepínají obrázky, klik do obrázku přiblíží a oddálí, klávesa G otevře přehled.</div>
+    <div class="small" style="margin-top:6px"><b>Sezení</b> se berou z poznámek ve složkách „S 01 …“ vedle složky s obrázky: každý obrázek vložený do poznámky (<code>![[…]]</code>) se objeví v sezení v pořadí, v jakém je v poznámkách. Poznámky s NPC jsou až na konci. Nic se nepřejmenovává ani nepřesouvá – stačí obrázek vložit do poznámky sezení v Obsidianu.</div>
+    <div class="small" style="margin-top:6px"><b>Témata</b> se tvoří z předpony názvu souboru před pomlčkou („Luskan – …“).</div>
   </div>
 </div>
 
@@ -99,6 +103,7 @@
   let cfg = load(CFG_KEY, {});
   let st = load(STATE_KEY, { group: '', sha: null });
   let files = [], shown = [], cur = 0, mode = 'view';
+  let sessions = []; // [{ id, name, num, items: [file] }] – z poznámek ve složkách „S 01 …“
   const urls = new Map(); // sha -> objectURL
 
   function h(tag, attrs, ...kids) {
@@ -160,7 +165,10 @@
       files = list.filter(x => x.type === 'file' && IMG_RE.test(x.name))
         .map(x => ({ name: x.name, path: x.path, sha: x.sha, size: x.size, group: groupOf(x.name), label: label(x.name) }))
         .sort((a, b) => a.name.localeCompare(b.name, 'cs'));
-      msg(files.length ? '' : 'Ve složce nejsou žádné obrázky.');
+      msg(files.length ? 'Načítám sezení z poznámek…' : 'Ve složce nejsou žádné obrázky.');
+      try { await loadSessions(); } catch (e) { sessions = []; }
+      if (st.group && st.group.startsWith('sez:') && !sessions.some(s => s.id === st.group)) st.group = '';
+      if (files.length) msg('');
       $('sMsg').textContent = `Připojeno: ${files.length} obrázků.`; $('sMsg').style.color = 'var(--green)';
       applyFilter(true);
       if (mode === 'settings' && files.length) showView();
@@ -168,20 +176,73 @@
     } catch (e) { msg('Nepodařilo se načíst obrázky: ' + e.message, true); $('sMsg').textContent = '⚠ ' + e.message; $('sMsg').style.color = 'var(--red)'; }
   }
 
+  // ---------- sezení z poznámek ve vaultu ----------
+  // Obrázky vložené (![[…]]) do poznámek ve složkách „S 01 …“, v pořadí, v jakém se v poznámkách objevují.
+  const SESSION_RE = /^S\s*(\d+)/i;
+  function embedsIn(text) {
+    const out = [];
+    const re = /!\[\[([^\]|\\]+?)(?:\\?\|[^\]]*)?\]\]|!\[[^\]]*\]\(([^)]+)\)/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const raw = (m[1] || decodeURIComponent(m[2] || '')).trim();
+      out.push(raw.split('/').pop());
+    }
+    return out;
+  }
+  async function getJson(path) {
+    const r = await fetch(api(path), { headers: headers('application/vnd.github+json'), cache: 'no-store' });
+    if (!r.ok) throw new Error(errText(r.status));
+    return r.json();
+  }
+  async function getText(path) {
+    const r = await fetch(api(path), { headers: headers('application/vnd.github.raw'), cache: 'no-store' });
+    if (!r.ok) throw new Error(errText(r.status));
+    return r.text();
+  }
+  const rank = n => /ke hře/i.test(n) ? 0 : /npc/i.test(n) ? 2 : 1;
+  async function loadSessions() {
+    const root = cfg.path.split('/').slice(0, -1).join('/');
+    if (!root) { sessions = []; return; }
+    const byName = new Map(files.map(f => [f.name.toLowerCase(), f]));
+    const dirs = (await getJson(root)).filter(x => x.type === 'dir' && SESSION_RE.test(x.name));
+    const out = [];
+    for (const d of dirs) {
+      const notes = (await getJson(d.path)).filter(x => x.type === 'file' && /\.md$/i.test(x.name))
+        // napřed poznámky „ke hře“, NPC karty až na konec, ať jsou nahoře prostředí
+        .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, 'cs'));
+      const items = [], seen = new Set();
+      for (const n of notes) {
+        let text = '';
+        try { text = await getText(n.path); } catch (e) { continue; }
+        for (const name of embedsIn(text)) {
+          const f = byName.get(name.toLowerCase());
+          if (f && !seen.has(f.sha)) { seen.add(f.sha); items.push(f); }
+        }
+      }
+      if (items.length) out.push({ id: 'sez:' + d.name, name: d.name, num: +d.name.match(SESSION_RE)[1], items });
+    }
+    sessions = out.sort((a, b) => a.num - b.num);
+  }
+
   // ---------- filtr a skupiny ----------
   function renderGroups() {
     const counts = {};
     for (const f of files) counts[f.group] = (counts[f.group] || 0) + 1;
     const names = Object.keys(counts).sort((a, b) => a.localeCompare(b, 'cs'));
+    const chip = (id, text, n) => h('button', { class: st.group === id ? 'on' : '', onclick: () => setGroup(id) }, text, h('span', { class: 'n' }, String(n)));
     $('groups').replaceChildren(
-      h('button', { class: st.group ? '' : 'on', onclick: () => setGroup('') }, 'Vše', h('span', { class: 'n' }, String(files.length))),
-      ...names.map(g => h('button', { class: st.group === g ? 'on' : '', onclick: () => setGroup(g) }, g, h('span', { class: 'n' }, String(counts[g])))));
+      ...(sessions.length ? [h('span', { class: 'lbl' }, 'Sezení'), ...sessions.map(s => chip(s.id, s.name, s.items.length)), h('span', { class: 'sep' })] : []),
+      h('span', { class: 'lbl' }, 'Témata'),
+      chip('', 'Vše', files.length),
+      ...names.map(g => chip(g, g, counts[g])));
     $('groups').hidden = !files.length;
   }
   function setGroup(g) { st.group = g; store(STATE_KEY, st); applyFilter(false); }
   function applyFilter(keepCurrent) {
     const q = $('search').value.trim().toLowerCase();
-    shown = files.filter(f => (!st.group || f.group === st.group) && (!q || f.name.toLowerCase().includes(q)));
+    const sess = st.group && st.group.startsWith('sez:') ? sessions.find(s => s.id === st.group) : null;
+    const base = sess ? sess.items : files.filter(f => !st.group || f.group === st.group);
+    shown = base.filter(f => !q || f.name.toLowerCase().includes(q));
     const i = keepCurrent && st.sha ? shown.findIndex(f => f.sha === st.sha) : -1;
     cur = i >= 0 ? i : 0;
     renderGroups(); render();
@@ -196,7 +257,7 @@
     if (!f) { if (files.length) msg('Nic neodpovídá filtru.'); return; }
     msg('');
     st.sha = f.sha; store(STATE_KEY, st);
-    $('cap').textContent = st.group ? f.label : baseName(f.name);
+    $('cap').textContent = st.group && !st.group.startsWith('sez:') ? f.label : baseName(f.name);
     $('pos').textContent = `${cur + 1} / ${shown.length}`;
     const want = f.sha;
     try {
@@ -218,7 +279,7 @@
     }, { root: $('grid'), rootMargin: '200px' });
     $('grid').replaceChildren(...shown.map((f, i) => {
       const el = h('div', { class: 'th' + (i === cur ? ' cur' : ''), 'data-i': String(i), title: f.name, onclick: () => { cur = i; showView(); } },
-        h('div', { class: 'im' }), h('div', { class: 'nm' }, st.group ? f.label : baseName(f.name)));
+        h('div', { class: 'im' }), h('div', { class: 'nm' }, st.group && !st.group.startsWith('sez:') ? f.label : baseName(f.name)));
       io.observe(el); return el;
     }));
   }
