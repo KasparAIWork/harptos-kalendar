@@ -62,6 +62,7 @@
 <div class="bar">
   <input id="search" class="grow" placeholder="Hledat obrázek">
   <span class="grp" id="grpName"></span>
+  <span class="small" id="panelTag" style="color:#b38bd6;white-space:nowrap"></span>
   <button id="btnGrid" title="Přehled všech obrázků">▦ Přehled</button>
   <button id="btnCompact" title="Skrýt skupiny (víc místa pro obrázek)">▴</button>
   <button id="btnFocus" title="Jen obrázek – schovat všechno ovládání (F)">⛶</button>
@@ -84,6 +85,13 @@
 <div id="grid" hidden></div>
 
 <div id="settings" hidden>
+  <div class="card">
+    <h3>Tento panel</h3>
+    <div class="row">Jméno <input id="pName" placeholder="třeba mapa, npc, scena"><button class="on" id="pGo">Pojmenovat</button></div>
+    <div class="row" id="pUrlRow"><input id="pUrl" readonly><button id="pCopy">Kopírovat adresu</button></div>
+    <div class="small" id="pInfo"></div>
+    <div class="small muted" id="pHelp"></div>
+  </div>
   <div class="card">
     <h3>Zdroj obrázků (GitHub)</h3>
     <div class="row">Repo <input id="sRepo" placeholder="KasparAIWork/dnd-handbook"></div>
@@ -190,6 +198,11 @@
       if (st.group && st.group.startsWith('sez:') && !sessions.some(s => s.id === st.group)) st.group = '';
       if (files.length) msg('');
       $('sMsg').textContent = `Připojeno: ${files.length} obrázků.`; $('sMsg').style.color = 'var(--green)';
+      if (!st.sha && new URLSearchParams(location.search).get('img')) {
+        const want = new URLSearchParams(location.search).get('img').toLowerCase();
+        const f = files.find(x => baseName(x.name).toLowerCase() === want) || files.find(x => x.name.toLowerCase().includes(want));
+        if (f) st.sha = f.sha;
+      }
       applyFilter(true);
       if (mode === 'settings' && files.length) showView();
       updateCacheInfo();
@@ -322,7 +335,37 @@
     render();
   }
   const showView = () => setMode('view');
+  function panelUrl(name) {
+    const q = new URLSearchParams();
+    if (name) q.set('panel', name);
+    const f = shown[cur];
+    if (f) q.set('img', baseName(f.name));
+    return location.origin + location.pathname + '?' + q.toString().replace(/\+/g, '%20');
+  }
+  function fillPanelCard() {
+    $('pName').value = PANEL;
+    $('pGo').textContent = PANEL ? 'Přejmenovat' : 'Pojmenovat';
+    $('pUrlRow').hidden = !PANEL;
+    $('pUrl').value = PANEL ? panelUrl(PANEL) : '';
+    $('pInfo').textContent = '';
+    $('pHelp').textContent = PANEL
+      ? 'Aby si panel svůj obrázek pamatoval i po obnovení DM Screenu, vlož tuhle adresu do panelu v DM Screenu místo té původní (panel zavři a přidej znovu jako Embed s touhle adresou).'
+      : 'Panely bez jména sdílejí jednu paměť, takže všechny ukazují poslední vybraný obrázek. Pojmenuj panel – stránka se hned přenačte se jménem a ukáže adresu, kterou pak vložíš do DM Screenu.';
+  }
+  $('pGo').addEventListener('click', () => {
+    const name = $('pName').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!name) { $('pInfo').textContent = '⚠ zadej jméno'; $('pInfo').style.color = 'var(--red)'; return; }
+    store('hk-obrazky-state:' + name, st);   // nový panel převezme vybranou skupinu, obrázek i režim
+    location.href = panelUrl(name);
+  });
+  $('pCopy').addEventListener('click', async () => {
+    $('pUrl').select();
+    try { await navigator.clipboard.writeText($('pUrl').value); $('pInfo').textContent = 'Adresa zkopírována.'; }
+    catch (e) { try { document.execCommand('copy'); $('pInfo').textContent = 'Adresa zkopírována.'; } catch (e2) { $('pInfo').textContent = 'Zkopíruj adresu z pole ručně (Ctrl+C).'; } }
+    $('pInfo').style.color = 'var(--green)';
+  });
   function showSettings() {
+    fillPanelCard();
     $('sRepo').value = cfg.repo || 'KasparAIWork/dnd-handbook';
     $('sPath').value = cfg.path || 'Kampaně/K01-  PaB - Phandalin/__Obrázky';
     $('sToken').value = ''; $('sToken').placeholder = cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…';
@@ -390,6 +433,8 @@
   });
   $('sOff').addEventListener('click', () => { cfg = {}; store(CFG_KEY, cfg); files = []; shown = []; renderGroups(); showSettings(); $('sMsg').textContent = 'Odpojeno.'; $('sMsg').style.color = ''; });
 
+  $('panelTag').textContent = PANEL ? '[' + PANEL + ']' : '';
+  $('panelTag').title = PANEL ? 'Panel „' + PANEL + '“' : '';
   setCompact(st.compact);
   setFocus(st.focus);
   setMode('view');
