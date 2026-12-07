@@ -94,6 +94,7 @@
   #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 5; }
   #lbStage { position: absolute; inset: 0; }
   #msg { padding: 10px 14px; }
+  #note a.r5 { border-bottom: 1px dotted var(--blue); }
 </style>
 </head>
 <body>
@@ -120,6 +121,7 @@
 </div>
 
 <script src="zoom.js?v=1"></script>
+<script src="dnd5e.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -144,8 +146,9 @@
   const TASK_KEY = 'hk-poznamky-tasks';
   let tasks = load(TASK_KEY, {}), taskSeen = new Map();
   const bc = 'BroadcastChannel' in window ? new BroadcastChannel('hk-poznamky') : null;
-  const panelsSeen = new Set();
-  let notes = [], images = [], byName = new Map(), imgByName = new Map();
+  const panelsSeen = new Map();   // jméno panelu → druh ('note' poznámky, '5e' kompendium)
+  let notes = [], images = [], dataFiles = [], byName = new Map(), imgByName = new Map();
+  const dataRoot = () => ((load('hk-kompendium-cfg', {}) || {}).dataRoot || 'DnD zdroje').replace(/^\/+|\/+$/g, '');
   let curPath = null, hist = [], fwd = [], side = null;
 
   // ---------- pomocníci ----------
@@ -189,6 +192,16 @@
     const u = URL.createObjectURL(blob); imgUrls.set(f.sha, u); return u;
   }
 
+  // ---------- databáze pravidel (tvorové, kouzla…) pro odkazy na 5e.tools ----------
+  async function fetchJson(f) {
+    let r = await cacheGet('json', f.sha), t;
+    if (r) t = await r.text();
+    else { t = await (await fetchRaw(f.path)).text(); await cachePut('json', f.sha, t); }
+    return JSON.parse(t);
+  }
+  const api5 = HK5e.create({ files: () => dataFiles, fetchJson, root: dataRoot() });
+  const refHtml = (t, n, src, text) => HK5e.refLink(t, n.trim(), (src || '').trim(), text);
+
   // ---------- strom vaultu ----------
   async function loadTree() {
     if (!cfg.token || !cfg.repo) { showSettings(); msg('Nejdřív v nastavení (⚙) připoj vault.'); return false; }
@@ -201,6 +214,8 @@
       const blobs = (data.tree || []).filter(x => x.type === 'blob');
       notes = blobs.filter(x => /\.md$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha, name: baseNoExt(x.path) }));
       images = blobs.filter(x => IMG_RE.test(x.path)).map(x => ({ path: x.path, sha: x.sha, name: x.path.split('/').pop() }));
+      const rd = dataRoot() + '/';
+      dataFiles = blobs.filter(x => x.path.startsWith(rd) && /\.json$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha }));
       byName = new Map(); imgByName = new Map();
       for (const n of notes) { const k = norm(n.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(n); }
       for (const f of images) imgByName.set(norm(f.name), f);
@@ -252,6 +267,7 @@
     const hold = html => `\u0000${keep.push(html) - 1}\u0000`;
     let s = src;
     s = s.replace(/`([^`]+)`/g, (m, c) => hold(`<code>${esc(c)}</code>`));
+    s = s.replace(HK5e.ENTITY_RE, (m, tag, body) => { const p = body.split('|'); return hold(refHtml(tag, p[0], p[1], (p[2] || p[0]).trim())); });
     s = s.replace(/!\[\[([^\]]+)\]\]/g, (m, inner) => {
       const t = splitLink(inner).note;
       return hold(IMG_RE.test(t) ? imgHtml(inner) : linkHtml(inner, ctx));
@@ -263,6 +279,8 @@
       return hold(imgHtml(u.split('/').pop() + (alt && /^\d+$/.test(alt) ? '|' + alt : '')));
     });
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
+      const ref = HK5e.refFromUrl(url.trim());
+      if (ref) return hold(refHtml(ref.t, ref.n, ref.s, text));
       const u = decodeURIComponent(url.trim());
       if (/^https?:\/\//i.test(u)) return hold(`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(text)}</a>`);
       const [p, h] = u.split('#');
@@ -489,6 +507,7 @@
 
   // ---------- boční přehledy: rozcestník, obsah, hledání, nastavení ----------
   function openSide(kind, node) {
+    try { pop5.close(); } catch (e) {}
     side = kind; $('side').replaceChildren(node); $('side').hidden = false; $('note').hidden = true;
     for (const [id, k] of [['btnTree', 'tree'], ['btnToc', 'toc'], ['btnSet', 'set']]) $(id).classList.toggle('on', side === k);
     $('main').scrollTop = 0;
@@ -578,7 +597,7 @@
   }
   function targetCard() {
     const sel = el('select');
-    const opts = [['', 'v tomto panelu'], ...[...panelsSeen].filter(x => x && x !== PANEL).sort().map(x => [x, 'v panelu „' + x + '“'])];
+    const opts = [['', 'v tomto panelu'], ...[...panelsSeen].filter(([x, k]) => x && x !== PANEL && k !== '5e').map(([x]) => x).sort().map(x => [x, 'v panelu „' + x + '“'])];
     if (st.target && !opts.some(o => o[0] === st.target)) opts.push([st.target, 'v panelu „' + st.target + '“ (teď neodpovídá)']);
     for (const [v, t] of opts) { const o = el('option', { value: v }, t); if ((st.target || '') === v) o.selected = true; sel.append(o); }
     sel.addEventListener('change', () => { st.target = sel.value; store(STATE_KEY, st); updateTarget(); const u = $('side').querySelector('input[readonly]'); if (u && PANEL) u.value = panelUrl(PANEL); });
@@ -587,6 +606,17 @@
       el('div', { class: 'small muted' }, PANEL ? `Tento panel se jmenuje „${PANEL}“.` : 'Tento panel nemá jméno – aby do něj šlo posílat odkazy, přidej na konec adresy ?panel=jméno.'),
       el('div', { class: 'small muted' }, 'Nabízejí se panely, které jsou právě otevřené a mají jméno. Ctrl + klik otevře odkaz vždy tady.'));
   }
+  const refPanels = () => [...panelsSeen].filter(([x, k]) => k === '5e' && x).map(([x]) => x).sort();
+  function refCard() {
+    const sel = el('select');
+    const opts = [['', 'automaticky (Kompendium, když je otevřené, jinak okno tady)'], ['here', 'v okně v tomto panelu'], ...refPanels().map(x => [x, 'v panelu „' + x + '“'])];
+    if (st.refTarget && !opts.some(o => o[0] === st.refTarget)) opts.push([st.refTarget, 'v panelu „' + st.refTarget + '“ (teď neodpovídá)']);
+    for (const [v, t] of opts) { const o = el('option', { value: v }, t); if ((st.refTarget || '') === v) o.selected = true; sel.append(o); }
+    sel.addEventListener('change', () => { st.refTarget = sel.value; store(STATE_KEY, st); });
+    return el('div', { class: 'card' }, el('h3', null, 'Tvory, kouzla a pravidla otevírat'),
+      el('div', { class: 'row' }, sel),
+      el('div', { class: 'small muted' }, 'Odkazy na 5e.tools v poznámkách (třeba [Goblin Warrior](https://5e.tools/bestiary.html#goblin%20warrior_xmm)) i značky {@creature …} se ukážou z vlastní databáze. Ctrl + klik otevře odkaz vždy v okně tady.'));
+  }
   function updateTarget() {
     const on = st.target && st.target !== PANEL;
     $('tgtInfo').hidden = !PANEL && !on;
@@ -594,7 +624,7 @@
     $('tgtInfo').title = (PANEL ? 'Panel „' + PANEL + '“' : '') + (on ? ', odkazy se otevírají v panelu „' + st.target + '“' : '');
   }
   function showSettings() {
-    if (bc) { bc.postMessage({ t: 'hello', from: PANEL }); setTimeout(() => { if (side === 'set') { const old = $('side').querySelector('.card:nth-child(2)'); if (old) old.replaceWith(targetCard()); } }, 300); }
+    if (bc) { bc.postMessage({ t: 'hello', from: PANEL, kind: 'note' }); setTimeout(() => { if (side === 'set') { const c = $('side').querySelectorAll('.card'); if (c[1]) c[1].replaceWith(targetCard()); if (c[2]) c[2].replaceWith(refCard()); } }, 300); }
     const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.root || '' });
     const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
     const out = el('div', { class: 'small' });
@@ -602,6 +632,7 @@
     openSide('set', el('div', null,
       nameCard(),
       targetCard(),
+      refCard(),
       el('div', { class: 'card' }, el('h3', null, 'Vault na GitHubu'),
         el('div', { class: 'row' }, 'Repo ', repo), el('div', { class: 'row' }, 'Větev ', branch),
         el('div', { class: 'row' }, 'Složka ', root), el('div', { class: 'row' }, 'Token ', token),
@@ -619,7 +650,14 @@
           const imgs = new Set();
           for (const n of list) { const t = textMem.get(n.sha) || ''; for (const m of t.matchAll(/!\[\[([^\]]+)\]\]/g)) { const f = resolveImage(splitLink(m[1]).note); if (f) imgs.add(f); } }
           let j = 0; for (const f of imgs) { try { await imageUrl(f); } catch (e) { bad++; } cacheInfo.textContent = `Obrázky ${++j} / ${imgs.size}…`; }
-          cacheInfo.textContent = `Hotovo: ${list.length} poznámek a ${imgs.size} obrázků připraveno` + (bad ? `, ${bad} se nepodařilo.` : '.');
+          const refs = new Map();
+          for (const n of list) {
+            const t = textMem.get(n.sha) || '';
+            for (const m of t.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) { const r = HK5e.refFromUrl(m[1]); if (r) refs.set(r.t + '|' + norm(r.n) + '|' + norm(r.s), r); }
+            for (const m of t.matchAll(HK5e.ENTITY_RE)) { const p = m[2].split('|'); refs.set(m[1] + '|' + norm(p[0]) + '|' + norm(p[1] || ''), { t: m[1], n: p[0].trim(), s: (p[1] || '').trim() }); }
+          }
+          let k = 0; for (const r of refs.values()) { try { await api5.get(r); } catch (e) { bad++; } cacheInfo.textContent = `Tvorové a pravidla ${++k} / ${refs.size}…`; }
+          cacheInfo.textContent = `Hotovo: ${list.length} poznámek, ${imgs.size} obrázků a ${refs.size} odkazů na tvory a pravidla připraveno` + (bad ? `, ${bad} se nepodařilo.` : '.');
         } }, 'Stáhnout přípravu dopředu')), cacheInfo,
         el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
       el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
@@ -649,7 +687,30 @@
       setTimeout(() => done(false), 600);
     });
   }
+  const pop5 = HK5e.popup(api5, { fullLabel: 'Do kompendia', fullTitle: 'Otevřít v panelu Kompendium', onFull: async ref => { if (!(await sendRef(ref, true))) msg('Panel Kompendium není otevřený.', true); } });
+  function sendRef(ref, force) {
+    return new Promise(resolve => {
+      if (!bc || (!force && st.refTarget === 'here')) return resolve(false);
+      const to = (st.refTarget && st.refTarget !== 'here' ? st.refTarget : '') || refPanels()[0];
+      if (!to) return resolve(false);
+      const id = Math.random().toString(36).slice(2);
+      const done = ok => { bc.removeEventListener('message', on); resolve(ok); };
+      const on = ev => { if (ev.data && ev.data.t === 'ack' && ev.data.id === id) done(true); };
+      bc.addEventListener('message', on);
+      bc.postMessage({ t: 'ref', to, ref, id });
+      setTimeout(() => done(false), 600);
+    });
+  }
   $('note').addEventListener('click', async e => {
+    const r5 = e.target.closest('a.r5');
+    if (r5) {
+      e.preventDefault();
+      const ref = { t: r5.dataset.t, n: r5.dataset.n, s: r5.dataset.s };
+      if (!(e.ctrlKey || e.metaKey) && await sendRef(ref)) return;
+      if (st.refTarget && st.refTarget !== 'here' && !(e.ctrlKey || e.metaKey)) msg(`Panel „${st.refTarget}“ neodpověděl – otevřeno v okně tady.`);
+      pop5.show(ref);
+      return;
+    }
     const a = e.target.closest('a[data-note]');
     if (a) {
       e.preventDefault();
@@ -699,11 +760,11 @@
   if (bc) {
     bc.addEventListener('message', ev => {
       const m = ev.data || {};
-      if (m.t === 'hello' || m.t === 'who') { if (m.from) panelsSeen.add(m.from); if (m.t === 'hello') bc.postMessage({ t: 'here', from: PANEL }); }
-      if (m.t === 'here' && m.from) panelsSeen.add(m.from);
+      if (m.t === 'hello' || m.t === 'who') { if (m.from) panelsSeen.set(m.from, m.kind || 'note'); if (m.t === 'hello') bc.postMessage({ t: 'here', from: PANEL, kind: 'note' }); }
+      if (m.t === 'here' && m.from) panelsSeen.set(m.from, m.kind || 'note');
       if (m.t === 'open' && m.to && m.to === PANEL) { bc.postMessage({ t: 'ack', id: m.id }); openNote(m.path, m.heading, true, ''); }
     });
-    bc.postMessage({ t: 'hello', from: PANEL });
+    bc.postMessage({ t: 'hello', from: PANEL, kind: 'note' });
   }
   // pamatovat si, kam je poznámka odrolovaná (po obnovení DM Screenu se vrátí)
   let saveTopT = null, userMoved = false;

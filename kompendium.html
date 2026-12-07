@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kompendium</title>
+<style>
+  :root { --bg: #222; --panel: #2b2b2b; --line: #3a3a3a; --text: #ddd; --muted: #9a9a9a; --gold: #d9b26f; --red: #e07b7b; --green: #79c27a; --blue: #6ea8dc; --purple: #b38bd6; --fs: 15px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+  button, input, select { font: inherit; color: var(--text); background: #333; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--gold); }
+  button.on { border-color: var(--gold); color: var(--gold); }
+  button:disabled { opacity: .4; cursor: default; }
+  .bar { display: flex; gap: 5px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .bar .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--gold); }
+  .bar2 { display: flex; gap: 5px; padding: 0 8px 6px; border-bottom: 1px solid var(--line); }
+  .bar2 input { flex: 1; min-width: 0; }
+  #main { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  #view { padding: 10px 16px 50px; max-width: 46em; }
+  #side { padding: 8px 10px 30px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .tgt { font-size: 11px; color: var(--purple); white-space: nowrap; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 10em; }
+  .res .it { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 3px; cursor: pointer; }
+  .res .it:hover, .res .it.sel { background: #333; }
+  .res .ty { font-size: 11px; color: var(--purple); min-width: 4.6em; }
+  .res .src { font-size: 11px; color: var(--muted); margin-left: auto; }
+  #msg { padding: 10px 14px; }
+  .foot { margin-top: 1.2em; font-size: 12px; color: var(--muted); }
+  .help p { margin: .4em 0; }
+  .help code { background: #333; border-radius: 3px; padding: 0 4px; font-size: .9em; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="back" title="Zpět" aria-label="Zpět">←</button>
+  <button id="fwd" title="Vpřed" aria-label="Vpřed">→</button>
+  <div class="title" id="title">Kompendium</div>
+  <span class="tgt" id="tgtInfo"></span>
+  <button id="btnCopy" title="Zkopírovat odkaz pro Obsidian" hidden>🔗</button>
+  <a id="btnExt" target="_blank" rel="noopener" hidden><button title="Otevřít na 5e.tools">↗</button></a>
+  <button id="fsMinus" title="Menší písmo">A−</button>
+  <button id="fsPlus" title="Větší písmo">A+</button>
+  <button id="btnSet" title="Nastavení">⚙</button>
+</div>
+<div class="bar2"><input id="search" placeholder="Hledat tvora, kouzlo, stav, předmět, pravidlo…" autocomplete="off"></div>
+<div id="main">
+  <div id="msg" class="muted" hidden></div>
+  <div id="view"></div>
+  <div id="side" hidden></div>
+</div>
+
+<script src="dnd5e.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+  const QS = new URLSearchParams(location.search);
+  const PANEL = (QS.get('panel') || 'kompendium').trim();
+  const CFG_KEY = 'hk-kompendium-cfg', STATE_KEY = 'hk-kompendium-state:' + PANEL;
+  const $ = id => document.getElementById(id);
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const norm = s => String(s || '').normalize('NFC').trim().toLowerCase();
+  const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+
+  // připojení se převezme od poznámek nebo obrázků (stejný web, stejný token)
+  let cfg = load(CFG_KEY, null);
+  if (!cfg) {
+    const n = load('hk-poznamky-cfg', {}), i = load('hk-obrazky-cfg', {});
+    cfg = { repo: n.repo || i.repo || 'KasparAIWork/dnd-handbook', branch: n.branch || 'main', token: n.token || i.token || '', dataRoot: 'DnD zdroje', creatures: 'XMM, PaBTSO', spells: 'XPHB', other: 'XPHB, XDMG, XMM' };
+  }
+  let st = load(STATE_KEY, { cur: null, fs: 15 });
+  document.documentElement.style.setProperty('--fs', (st.fs || 15) + 'px');
+  let files = [], hist = [], fwd = [], side = null, idx = null, idxBusy = null, cur = null;
+
+  const headers = accept => ({ Authorization: `Bearer ${cfg.token}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' });
+  function errText(status) {
+    if (status === 401) return 'neplatný nebo prošlý token';
+    if (status === 403) return 'token nemá oprávnění ke čtení';
+    if (status === 404) return 'repo nebo cesta nenalezena, nebo k nim token nemá přístup';
+    return 'chyba ' + status;
+  }
+  function msg(text, bad) { $('msg').hidden = !text; $('msg').textContent = text || ''; $('msg').style.color = bad ? 'var(--red)' : ''; }
+
+  // ---------- data z GitHubu s mezipamětí ----------
+  const cacheKey = sha => `${location.origin}/__hk_json/${sha}`;
+  async function fetchJson(f) {
+    try { const c = await caches.open('hk-obrazky'); const r = await c.match(cacheKey(f.sha)); if (r) return JSON.parse(await r.text()); } catch (e) {}
+    const r = await fetch(`https://api.github.com/repos/${encPath(cfg.repo)}/contents/${encPath(f.path)}?ref=${encodeURIComponent(cfg.branch || 'main')}`, { headers: headers('application/vnd.github.raw'), cache: 'no-store' });
+    if (!r.ok) throw new Error(errText(r.status));
+    const t = await r.text();
+    try { const c = await caches.open('hk-obrazky'); await c.put(cacheKey(f.sha), new Response(t)); } catch (e) {}
+    return JSON.parse(t);
+  }
+  async function loadTree() {
+    if (!cfg.token || !cfg.repo) { showSettings(); msg('Nejdřív v nastavení (⚙) připoj databázi.'); return false; }
+    msg('Načítám seznam souborů…');
+    try {
+      const r = await fetch(`https://api.github.com/repos/${encPath(cfg.repo)}/git/trees/${encodeURIComponent(cfg.branch || 'main')}?recursive=1`, { headers: headers('application/vnd.github+json'), cache: 'no-store' });
+      if (!r.ok) throw new Error(errText(r.status));
+      const data = await r.json();
+      const rd = (cfg.dataRoot || 'DnD zdroje').replace(/^\/+|\/+$/g, '') + '/';
+      files = (data.tree || []).filter(x => x.type === 'blob' && x.path.startsWith(rd) && /\.json$/i.test(x.path)).map(x => ({ path: x.path, sha: x.sha }));
+      idx = null;
+      if (!files.length) { msg(`Ve složce „${rd.slice(0, -1)}“ nejsou žádné soubory JSON.`, true); return false; }
+      msg(''); return true;
+    } catch (e) { msg('Nepodařilo se načíst databázi: ' + e.message, true); return false; }
+  }
+  const api = HK5e.create({ files: () => files, fetchJson, root: cfg.dataRoot });
+  const list = s => String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  function indexSpec() {
+    const other = list(cfg.other);
+    return { creature: list(cfg.creatures), spell: list(cfg.spells), condition: other, item: other, variantrule: other, action: other };
+  }
+  function ensureIndex() {
+    if (idx) return Promise.resolve(idx);
+    if (!idxBusy) idxBusy = api.index(indexSpec(), (i, n) => { if (i < n) msg(`Připravuji hledání… ${i} / ${n}`); else msg(''); })
+      .then(x => { idx = x; idxBusy = null; return x; }).catch(e => { idxBusy = null; msg('Hledání se nepřipravilo: ' + e.message, true); throw e; });
+    return idxBusy;
+  }
+
+  // ---------- zobrazení ----------
+  const label = t => (HK5e.TYPES[t] || {}).label || t;
+  async function open(ref, push = true) {
+    if (!ref || !ref.n) return;
+    if (push && cur && (cur.t !== ref.t || norm(cur.n) !== norm(ref.n) || norm(cur.s) !== norm(ref.s))) { hist.push({ ref: cur, top: $('main').scrollTop }); fwd = []; }
+    cur = ref; st.cur = ref; store(STATE_KEY, st);
+    closeSide(); pop.close();
+    $('title').textContent = ref.n; $('title').title = `${label(ref.t)} · ${ref.s || ''}`;
+    $('btnExt').href = HK5e.urlFor(ref); $('btnExt').hidden = false; $('btnCopy').hidden = false;
+    $('view').innerHTML = '<p class="muted">Načítám…</p>'; msg('');
+    try {
+      const e = await api.get(ref);
+      if (cur !== ref) return;
+      if (!e) { $('view').innerHTML = `<p class="muted">„${esc(ref.n)}“ (${esc(ref.s || '?')}) v databázi není. Zkus tlačítko ↗ nahoře (5e.tools).</p>`; }
+      else {
+        $('title').textContent = e.name;
+        $('view').innerHTML = api.render(e) + `<div class="foot">${esc(label(e.__type))} · ${esc(e.source)}${e.page ? ', s. ' + esc(e.page) : ''}</div>`;
+      }
+      $('main').scrollTop = 0;
+    } catch (err) { $('view').innerHTML = ''; msg('Nepodařilo se načíst: ' + err.message, true); }
+    updateNav();
+  }
+  function emptyView() {
+    $('view').innerHTML = `<div class="help"><p><b>Kompendium</b> ukazuje tvory, kouzla, stavy, předměty a pravidla z tvé databáze.</p>
+      <p>Hledej nahoře, nebo klikni na odkaz v panelu poznámek – otevře se tady. Odkaz v Obsidianu je obyčejný odkaz na 5e.tools, třeba <code>[Goblin Warrior](https://5e.tools/bestiary.html#goblin%20warrior_xmm)</code>. Tlačítkem 🔗 ho zkopíruješ z otevřeného tvora.</p>
+      <p>Zelená čísla jsou hody: klik hodí, Shift + klik s výhodou, Alt + klik s nevýhodou. Modré odkazy (kouzla, stavy…) se otevřou v okně dole.</p></div>`;
+  }
+  function updateNav() { $('back').disabled = !hist.length; $('fwd').disabled = !fwd.length; }
+  const pop = HK5e.popup(api, { fullLabel: 'Otevřít v panelu', fullTitle: 'Otevřít v celém panelu místo tohoto okna', onFull: ref => open(ref) });
+  HK5e.attach($('view'), (ref, e) => { if (e.ctrlKey || e.metaKey) open(ref); else pop.show(ref); });
+
+  // ---------- boční přehledy ----------
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+    for (const c of kids.flat()) if (c != null) e.append(c);
+    return e;
+  }
+  function openSide(kind, node) {
+    side = kind; $('side').replaceChildren(node); $('side').hidden = false; $('view').hidden = true;
+    $('btnSet').classList.toggle('on', kind === 'set'); $('main').scrollTop = 0;
+  }
+  function closeSide() { side = null; $('side').hidden = true; $('view').hidden = false; $('btnSet').classList.remove('on'); }
+  let hits = [];
+  async function showSearch(q) {
+    q = norm(q);
+    if (!q) { if (side === 'search') closeSide(); return; }
+    if (!files.length) return;
+    if (!idx) { openSide('search', el('div', { class: 'muted' }, 'Připravuji hledání (poprvé to chvíli trvá, pak je to v mezipaměti)…')); try { await ensureIndex(); } catch (e) { return; } if (norm($('search').value) !== q) return; }
+    const words = q.split(/\s+/);
+    const prefer = new Set([...list(cfg.creatures), ...list(cfg.spells), ...list(cfg.other)].map(x => x.toLowerCase()));
+    hits = idx.filter(x => words.every(w => x.l.includes(w))).map(x => {
+      let sc = x.l === q ? 0 : x.l.startsWith(q) ? 1 : x.l.split(/[\s(\-/]+/).some(w => w.startsWith(words[0])) ? 2 : 3;
+      if (!prefer.has(String(x.s).toLowerCase())) sc += 0.5;
+      return [sc, x];
+    }).sort((a, b) => a[0] - b[0] || a[1].n.localeCompare(b[1].n)).slice(0, 80).map(a => a[1]);
+    openSide('search', el('div', { class: 'res' }, hits.length ? hits.map((h, i) => el('a', { class: 'it' + (i === 0 ? ' sel' : ''), onclick: () => { $('search').value = ''; open({ t: h.t, n: h.n, s: h.s }); } },
+      el('span', { class: 'ty' }, label(h.t)), el('span', null, h.n), el('span', { class: 'src' }, h.s))) : el('div', { class: 'muted' }, 'Nic nenalezeno. Hledá se ve zdrojích z nastavení (⚙).')));
+  }
+  function panelUrl(name) {
+    const q = new URLSearchParams();
+    q.set('panel', name);
+    if (cur) q.set('ref', `${cur.t}:${cur.n}|${cur.s || ''}`);
+    return location.origin + location.pathname + '?' + q.toString().replace(/\+/g, '%20');
+  }
+  function nameCard() {
+    const input = el('input', { value: PANEL, placeholder: 'třeba kompendium, boss' });
+    const url = el('input', { readonly: '', value: panelUrl(PANEL) });
+    const info = el('div', { class: 'small' });
+    const copy = el('button', { onclick: async () => { url.select(); try { await navigator.clipboard.writeText(url.value); } catch (e) { try { document.execCommand('copy'); } catch (e2) {} } info.textContent = 'Adresa zkopírována.'; info.style.color = 'var(--green)'; } }, 'Kopírovat adresu');
+    const go = el('button', { class: 'on', onclick: () => {
+      const name = input.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!name) { info.textContent = '⚠ zadej jméno'; info.style.color = 'var(--red)'; return; }
+      store('hk-kompendium-state:' + name, st); location.href = panelUrl(name);
+    } }, 'Přejmenovat');
+    return el('div', { class: 'card' }, el('h3', null, 'Tento panel'),
+      el('div', { class: 'row' }, 'Jméno ', input, go),
+      el('div', { class: 'row' }, url, copy), info,
+      el('div', { class: 'small muted' }, `Panely poznámek posílají odkazy na tvory a kouzla sem. Bez jména se panel jmenuje „kompendium“. Kdybys chtěl dva panely kompendia (třeba jeden jen na hlavního nepřítele), pojmenuj je různě a adresu vlož do DM Screenu.`));
+  }
+  function showSettings() {
+    const repo = el('input', { value: cfg.repo || '' }), branch = el('input', { value: cfg.branch || 'main' }), root = el('input', { value: cfg.dataRoot || 'DnD zdroje' });
+    const token = el('input', { type: 'password', autocomplete: 'off', placeholder: cfg.token ? 'token uložen (pro změnu vlož nový)' : 'github_pat_…' });
+    const cre = el('input', { value: cfg.creatures || '' }), spe = el('input', { value: cfg.spells || '' }), oth = el('input', { value: cfg.other || '' });
+    const out = el('div', { class: 'small' }), out2 = el('div', { class: 'small' }), pre = el('div', { class: 'small' });
+    openSide('set', el('div', null,
+      nameCard(),
+      el('div', { class: 'card' }, el('h3', null, 'Databáze na GitHubu'),
+        el('div', { class: 'row' }, 'Repo ', repo), el('div', { class: 'row' }, 'Větev ', branch),
+        el('div', { class: 'row' }, 'Složka ', root), el('div', { class: 'row' }, 'Token ', token),
+        el('div', { class: 'row' }, el('button', { class: 'on', onclick: async () => {
+          Object.assign(cfg, { repo: repo.value.trim(), branch: branch.value.trim() || 'main', dataRoot: root.value.trim().replace(/^\/+|\/+$/g, '') || 'DnD zdroje', token: token.value.trim() || cfg.token });
+          store(CFG_KEY, cfg); out.textContent = 'Připojuji…';
+          if (await loadTree()) { out.textContent = `Připojeno: ${files.length} souborů s daty.`; out.style.color = 'var(--green)'; }
+          else { out.textContent = '⚠ ' + $('msg').textContent; out.style.color = 'var(--red)'; }
+        } }, 'Připojit')), out,
+        el('div', { class: 'small muted' }, 'Token a repo se převezmou z panelu poznámek nebo obrázků. Stačí token jen pro čtení. Do databáze se nic nezapisuje.')),
+      el('div', { class: 'card' }, el('h3', null, 'Kde hledat'),
+        el('div', { class: 'row' }, 'Tvorové ', cre), el('div', { class: 'row' }, 'Kouzla ', spe), el('div', { class: 'row' }, 'Ostatní ', oth),
+        el('div', { class: 'row' }, el('button', { class: 'on', onclick: () => {
+          Object.assign(cfg, { creatures: cre.value.trim(), spells: spe.value.trim(), other: oth.value.trim() });
+          store(CFG_KEY, cfg); idx = null; out2.textContent = 'Uloženo. Hledání se připraví znovu při dalším hledání.'; out2.style.color = 'var(--green)';
+        } }, 'Uložit')), out2,
+        el('div', { class: 'small muted' }, 'Zkratky zdrojů oddělené čárkou (XMM = Monster Manual 2025, XPHB = Player’s Handbook 2024, XDMG = Dungeon Master’s Guide 2024, PaBTSO = Phandelver and Below). Prázdné pole = všechny zdroje (u tvorů přes 200 souborů, první hledání pak trvá déle). Omezení platí jen pro hledání – odkazy z poznámek najdou cokoli z databáze.')),
+      el('div', { class: 'card' }, el('h3', null, 'Na sezení'),
+        el('div', { class: 'row' }, el('button', { onclick: async () => { idx = null; try { await ensureIndex(); pre.textContent = `Hotovo: ${idx.length} položek připraveno i bez internetu.`; pre.style.color = 'var(--green)'; } catch (e) { pre.textContent = '⚠ ' + e.message; } } }, 'Stáhnout dopředu')), pre,
+        el('div', { class: 'small muted' }, 'Stáhne a uloží všechny soubory, ve kterých se hledá, aby se u stolu otevíraly hned. Změněné soubory se poznají a stáhnou znovu.')),
+      el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
+        el('div', { class: 'small' }, 'Zelená čísla jsou hody (klik = hod, Shift = výhoda, Alt = nevýhoda; výsledek vpravo dole, kliknutím zmizí). Modré odkazy otevřou kouzlo, stav nebo předmět v okně dole, Ctrl + klik rovnou v celém panelu. 🔗 zkopíruje odkaz na otevřenou položku pro Obsidian, ↗ ji otevře na 5e.tools. Šablony ras (třeba Gundren v PaBTSO) databáze nemá, takové statbloky ověř v knize.'))));
+  }
+  function updateTgt() { $('tgtInfo').textContent = '[' + PANEL + ']'; $('tgtInfo').title = `Panel „${PANEL}“ – sem posílají odkazy panely poznámek`; }
+
+  // ---------- události ----------
+  $('back').addEventListener('click', async () => { const h = hist.pop(); if (!h) return; fwd.push({ ref: cur, top: $('main').scrollTop }); await open(h.ref, false); $('main').scrollTop = h.top || 0; updateNav(); });
+  $('fwd').addEventListener('click', async () => { const h = fwd.pop(); if (!h) return; hist.push({ ref: cur, top: $('main').scrollTop }); await open(h.ref, false); $('main').scrollTop = h.top || 0; updateNav(); });
+  $('btnSet').addEventListener('click', () => side === 'set' ? closeSide() : showSettings());
+  $('search').addEventListener('input', e => showSearch(e.target.value));
+  $('search').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.target.value = ''; closeSide(); }
+    if (e.key === 'Enter' && hits.length && side === 'search') { const h = hits[0]; e.target.value = ''; open({ t: h.t, n: h.n, s: h.s }); }
+  });
+  $('btnCopy').addEventListener('click', async () => {
+    if (!cur) return;
+    const md = `[${$('title').textContent}](${HK5e.urlFor(cur)})`;
+    try { await navigator.clipboard.writeText(md); msg('Odkaz zkopírován – vlož ho do poznámky v Obsidianu: ' + md); }
+    catch (e) { msg('Zkopíruj ručně: ' + md); }
+    setTimeout(() => msg(''), 6000);
+  });
+  const setFs = v => { st.fs = Math.max(11, Math.min(24, v)); store(STATE_KEY, st); document.documentElement.style.setProperty('--fs', st.fs + 'px'); };
+  $('fsMinus').addEventListener('click', () => setFs((st.fs || 15) - 1));
+  $('fsPlus').addEventListener('click', () => setFs((st.fs || 15) + 1));
+  let saveTopT = null;
+  $('main').addEventListener('scroll', () => { if (side) return; clearTimeout(saveTopT); saveTopT = setTimeout(() => { st.top = Math.round($('main').scrollTop); store(STATE_KEY, st); }, 250); });
+
+  // spojení s panely poznámek (stejný kanál, druh „5e“)
+  const bc = 'BroadcastChannel' in window ? new BroadcastChannel('hk-poznamky') : null;
+  if (bc) {
+    bc.addEventListener('message', ev => {
+      const m = ev.data || {};
+      if (m.t === 'hello') bc.postMessage({ t: 'here', from: PANEL, kind: '5e' });
+      if (m.t === 'ref' && m.to === PANEL && m.ref) { bc.postMessage({ t: 'ack', id: m.id }); open(m.ref); }
+    });
+    bc.postMessage({ t: 'hello', from: PANEL, kind: '5e' });
+  }
+
+  (async () => {
+    updateNav(); updateTgt();
+    if (!(await loadTree())) return;
+    if (!load(CFG_KEY, null)) store(CFG_KEY, cfg);
+    const want = QS.get('ref') || (QS.get('tvor') ? 'creature:' + QS.get('tvor') : '');
+    let start = st.cur;
+    if (!start && want) { const m = want.match(/^(\w+):([^|]+)\|?(.*)$/); if (m) start = { t: m[1], n: m[2].trim(), s: m[3].trim() }; }
+    if (start) { const top = st.top || 0; await open(start, false); if (top) setTimeout(() => { $('main').scrollTop = top; }, 50); }
+    else emptyView();
+  })();
+})();
+</script>
+</body>
+</html>

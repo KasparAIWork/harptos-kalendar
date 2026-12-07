@@ -32,6 +32,19 @@ Interaktivní prvky pro hru:
 - **Zaškrtávací položky** (`- [ ]`) jdou odškrtávat, s přeškrtnutím a ukazatelem průběhu. Stav se ukládá jen v prohlížeči (vault se nemění) a je stejný ve všech panelech.
 - **Víc panelů:** `?panel=jméno` dá panelu vlastní paměť. `&target=jiný` posílá odkazy do panelu „jiný“ (Ctrl + klik otevře tady). Jde nastavit i v ⚙.
 - **Jen oddíl:** v Obsahu tlačítko „jen oddíl“, nebo v adrese `&note=Poznámka&oddil=Nadpis`. Tlačítko „⤢ Celá“ vrátí celou poznámku.
+- **Tvorové, kouzla a pravidla:** odkaz na 5e.tools v poznámce (`[Goblin Warrior](https://5e.tools/bestiary.html#goblin%20warrior_xmm)`) nebo značka `{@creature Goblin Warrior|XMM}` se otevře z vlastní databáze – v panelu Kompendium, když je otevřený, jinak v okně dole. V Obsidianu ten samý odkaz vede na 5e.tools.
+
+## Kompendium
+Čtvrtý nástroj: https://kasparaiwork.github.io/harptos-kalendar/kompendium.html
+
+Statbloky tvorů, kouzla, stavy, předměty a pravidla z vlastní databáze ve formátu 5etools (soukromé repo, složka `DnD zdroje`). Hledání podle názvu ve vybraných zdrojích (výchozí XMM a PaBTSO, kouzla XPHB), historie zpět/vpřed, velikost písma.
+- **Hody:** zelená čísla (útok, zranění, záchrany, iniciativa, HP) se hodí klikem, Shift = výhoda, Alt = nevýhoda.
+- **Proklik:** kouzla, stavy a pravidla ve statbloku se otevřou v okně dole, Ctrl + klik v celém panelu.
+- **Rozcestník:** poznámka z Obsidianu se seznamem odkazů v panelu poznámek – klik pošle tvora do Kompendia. Panel se jmenuje „kompendium“, další panely se pojmenují v ⚙.
+- 🔗 zkopíruje odkaz na otevřenou položku pro Obsidian, ↗ ji otevře na 5e.tools.
+- Tvory odvozené od jiných (`_copy`) skládá podle dat. Šablony (třeba rasové u některých NPC z PaBTSO) databáze nemá – takové statbloky panel označí.
+
+Vykreslování je v `dnd5e.js` (společné pro Kompendium i poznámky). Herní data v repu nejsou, načítají se za běhu tokenem vlastníka.
 
 ## Data
 V tomto repozitáři je jen kód – žádná data kampaně.
@@ -49,4 +62,4 @@ Token stačí jemně omezený (fine-grained): přístup jen k jednomu repu, opr�
 - **Herní dopady počasí** jsou vlastní stručná parafráze pravidel z DMG 2024, Environmental Effects (s. 68–69).
 
 ## Vývoj
-Bez závislostí: `index.html` (rozhraní) a `harptos.js` (výpočty). Testy výpočtů: `node test.js`.
+Bez závislostí: `index.html` (rozhraní) a `harptos.js` (výpočty) kalendáře, `obrazky.html`, `poznamky.html`, `kompendium.html` s `dnd5e.js` a `zoom.js`. Testy výpočtů kalendáře: `node test.js`.
