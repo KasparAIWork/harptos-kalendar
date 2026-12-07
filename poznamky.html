@@ -705,6 +705,20 @@
     });
     bc.postMessage({ t: 'hello', from: PANEL });
   }
+  // pamatovat si, kam je poznámka odrolovaná (po obnovení DM Screenu se vrátí)
+  let saveTopT = null, userMoved = false;
+  $('main').addEventListener('scroll', () => {
+    if (side) return;
+    clearTimeout(saveTopT);
+    saveTopT = setTimeout(() => { st.top = Math.round($('main').scrollTop); store(STATE_KEY, st); }, 250);
+  });
+  for (const ev of ['wheel', 'pointerdown', 'keydown', 'touchstart']) $('main').addEventListener(ev, () => { userMoved = true; }, { passive: true });
+  function restoreTop(top) {
+    if (!top) return;
+    userMoved = false;
+    // obrázky se načítají postupně a mění výšku textu – pozici dorovnat ještě několikrát, dokud do toho uživatel nesáhne
+    for (const t of [0, 250, 700, 1500, 3000]) setTimeout(() => { if (!userMoved && !side) $('main').scrollTop = top; }, t);
+  }
   window.addEventListener('storage', e => { if (e.key === TASK_KEY) { tasks = load(TASK_KEY, {}); applyTasks(); } });
 
   (async () => {
@@ -715,7 +729,7 @@
     const wantNote = (QS.get('note') || '').split('#')[0];
     const wantHead = QS.get('oddil') || '';
     const pinned = wantNote ? resolveNote(wantNote, cfg.root ? cfg.root + '/x' : '') : null;
-    if (st.path && notes.some(n => n.path === st.path)) openNote(st.path, '', false, st.only || '');
+    if (st.path && notes.some(n => n.path === st.path)) { const top = st.top || 0; await openNote(st.path, '', false, st.only || ''); restoreTop(top); }
     else if (pinned) openNote(pinned.path, '', false, wantHead);
     else showTree();
   })();
