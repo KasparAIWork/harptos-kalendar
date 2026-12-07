@@ -120,7 +120,11 @@
       case 'damage': case 'dice': case 'autodice': return rollSpan(p[0], p[1] || p[0], ctx);
       case 'scaledamage': case 'scaledice': return rollSpan(p[2] || p[0], p[2] || p[0], ctx);
       case 'chance': return rollSpan('1d100', p[1] || `${p[0]} percent`, ctx);
-      case 'recharge': { const n = parseInt(body, 10) || 6; return n < 6 ? `(Recharge ${n}–6)` : '(Recharge 6)'; }
+      case 'recharge': {
+        const n = parseInt(body, 10) || 6, disp = n < 6 ? `(Recharge ${n}–6)` : '(Recharge 6)';
+        const lab = String(ctx.label || '').replace(/\s*\(Recharge[^)]*\)/i, '').trim();
+        return `<span class="rl" data-r="1d6" data-rc="${n}" data-l="${esc((lab ? lab + ' – ' : '') + 'nabití')}" title="Klik hodí k6: nabije se při ${n < 6 ? n + '–6' : '6'}">${esc(disp)}</span>`;
+      }
       case 'dc': return 'DC ' + esc(p[1] || p[0]);
       case 'dcYourSpellSave': return 'your spell save DC';
       case 'hitYourSpellAttack': return 'your spell attack modifier';
@@ -202,7 +206,7 @@
       if (!sc[kind] || hidden.has(kind)) continue;
       for (const k of Object.keys(sc[kind]).sort((a, b) => parseInt(b, 10) - parseInt(a, 10))) {
         const n = parseInt(k, 10), each = /e$/.test(k);
-        rows.push([kind === 'recharge' ? `Recharge ${n}${n < 6 ? '–6' : ''}` : `${n}/${per[kind]}${each ? ' Each' : ''}`, sc[kind][k]]);
+        rows.push([kind === 'recharge' ? { rc: n } : `${n}/${per[kind]}${each ? ' Each' : ''}`, sc[kind][k]]);
       }
     }
     if (sc.spells && !hidden.has('spells')) {
@@ -216,7 +220,8 @@
     }
     const vis = sp => (sp || []).filter(s => s != null && !(typeof s === 'object' && s.hidden)).map(s => typeof s === 'string' ? s : (s.entry || ''));
     const shown = rows.map(([l, sp]) => [l, vis(sp)]).filter(([, sp]) => sp.length);
-    if (shown.length) html += `<div class="sl5">${shown.map(([l, sp]) => `<div><span class="muted">${esc(l)}:</span> ${sp.map(s => ri(s, c2)).join(', ')}</div>`).join('')}</div>`;
+    const lab = l => typeof l === 'object' ? tagHtml('recharge', String(l.rc), c2) : `<span class="muted">${esc(l)}</span>`;
+    if (shown.length) html += `<div class="sl5">${shown.map(([l, sp]) => `<div>${lab(l)}: ${sp.map(s => ri(s, c2)).join(', ')}</div>`).join('')}</div>`;
     html += entriesHtml(sc.footerEntries, c2);
     return html;
   }
@@ -696,14 +701,20 @@
     if (!root.document || document.getElementById('hk5css')) return;
     const s = document.createElement('style'); s.id = 'hk5css'; s.textContent = CSS; document.head.append(s);
   }
-  function toast(label, expr, mode) {
+  function toast(label, expr, mode, rc) {
     injectCss();
     let host = document.getElementById('hk5Rolls');
     if (!host) { host = document.createElement('div'); host.id = 'hk5Rolls'; document.body.append(host); }
     const r = roll(expr, mode);
     const t = document.createElement('div');
-    t.className = 't5r' + (r.crit ? ' ' + r.crit : '');
-    t.innerHTML = `<div class="t5l">${esc(label || 'Hod')}${mode === 'adv' ? ' · výhoda' : mode === 'dis' ? ' · nevýhoda' : ''}</div><div class="t5v">${r.total}${r.crit === 'nat20' ? ' ★' : r.crit === 'nat1' ? ' ✗' : ''}</div><div class="t5d">${esc(expr)}: ${esc(r.detail)}</div>`;
+    if (rc) {
+      const ok = r.total >= rc;
+      t.className = 't5r ' + (ok ? 'nat20' : 'nat1');
+      t.innerHTML = `<div class="t5l">${esc(label || 'Nabití')}</div><div class="t5v">${r.total} · ${ok ? 'nabito ✓' : 'nenabito'}</div><div class="t5d">k6, nabije se při ${rc < 6 ? rc + '–6' : '6'}</div>`;
+    } else {
+      t.className = 't5r' + (r.crit ? ' ' + r.crit : '');
+      t.innerHTML = `<div class="t5l">${esc(label || 'Hod')}${mode === 'adv' ? ' · výhoda' : mode === 'dis' ? ' · nevýhoda' : ''}</div><div class="t5v">${r.total}${r.crit === 'nat20' ? ' ★' : r.crit === 'nat1' ? ' ✗' : ''}</div><div class="t5d">${esc(expr)}: ${esc(r.detail)}</div>`;
+    }
     t.addEventListener('click', () => t.remove());
     host.prepend(t);
     while (host.children.length > 4) host.lastChild.remove();
@@ -715,7 +726,7 @@
     injectCss();
     container.addEventListener('click', e => {
       const r = e.target.closest('.rl');
-      if (r && container.contains(r)) { e.preventDefault(); toast(r.dataset.l, r.dataset.r, r.dataset.d20 ? (e.shiftKey ? 'adv' : e.altKey ? 'dis' : '') : ''); return; }
+      if (r && container.contains(r)) { e.preventDefault(); toast(r.dataset.l, r.dataset.r, r.dataset.d20 ? (e.shiftKey ? 'adv' : e.altKey ? 'dis' : '') : '', r.dataset.rc ? +r.dataset.rc : 0); return; }
       const a = e.target.closest('a.r5');
       if (a && container.contains(a) && onRef) { e.preventDefault(); onRef({ t: a.dataset.t, n: a.dataset.n, s: a.dataset.s }, e); }
     });
