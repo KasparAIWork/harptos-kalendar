@@ -103,7 +103,8 @@
 <script>
 (function () {
   'use strict';
-  const CFG_KEY = 'hk-poznamky-cfg', STATE_KEY = 'hk-poznamky-state';
+  const PANEL = new URLSearchParams(location.search).get('panel') || '';
+  const CFG_KEY = 'hk-poznamky-cfg', STATE_KEY = 'hk-poznamky-state' + (PANEL ? ':' + PANEL : '');
   const IMG_RE = /\.(jpe?g|png|webp|gif|avif|svg)$/i;
   const $ = id => document.getElementById(id);
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
@@ -501,7 +502,9 @@
         } }, 'Stáhnout přípravu dopředu')), cacheInfo,
         el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
       el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
-        el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší. Do vaultu se nic nezapisuje.'))));
+        el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší. Do vaultu se nic nezapisuje.'),
+        el('div', { class: 'small', style: 'margin-top:6px' }, 'Víc panelů vedle sebe: na konec adresy přidej ?panel=… (třeba ?panel=scena a ?panel=npc). Každý panel si pak pamatuje svou poznámku. S ?note=Název poznámky se prázdný panel otevře rovnou na ní.'),
+        el('div', { class: 'small muted' }, 'Tento panel: ' + (PANEL || 'výchozí (bez ?panel=)')))));
   }
 
   // ---------- události ----------
@@ -535,7 +538,10 @@
     updateNav();
     if (!(await loadTree())) return;
     if (!load(CFG_KEY, null)) store(CFG_KEY, cfg);
+    const want = new URLSearchParams(location.search).get('note');
+    const pinned = want ? resolveNote(want, cfg.root ? cfg.root + '/x' : '') : null;
     if (st.path && notes.some(n => n.path === st.path)) openNote(st.path, '', false);
+    else if (pinned) openNote(pinned.path, '', false);
     else showTree();
   })();
 })();

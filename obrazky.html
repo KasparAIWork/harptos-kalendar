@@ -94,7 +94,8 @@
 <script>
 (function () {
   'use strict';
-  const CFG_KEY = 'hk-obrazky-cfg', STATE_KEY = 'hk-obrazky-state';
+  const PANEL = new URLSearchParams(location.search).get('panel') || '';
+  const CFG_KEY = 'hk-obrazky-cfg', STATE_KEY = 'hk-obrazky-state' + (PANEL ? ':' + PANEL : '');
   const IMG_RE = /\.(jpe?g|png|webp|gif|avif)$/i;
   const $ = id => document.getElementById(id);
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
