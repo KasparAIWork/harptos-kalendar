@@ -257,14 +257,14 @@
   </section>
 </main>
 
-<script src="harptos.js?v=2026-12-06.5"></script>
-<script src="presets.js?v=2026-12-06.5"></script>
+<script src="harptos.js?v=2026-12-07.1"></script>
+<script src="presets.js?v=2026-12-07.1"></script>
 <script>
 (function () {
   'use strict';
   const H = window.Harptos;
   const KEY = 'harptos-kalendar-v1';
-  const VERSION = '2026-12-06.5';
+  const VERSION = '2026-12-07.1';
   const KINDS = { sezeni: 'Sezení', odehrano: 'Odehráno', plan: 'Plán', pozadi: 'Mimo hráče' };
 
   // ---------- stav ----------
@@ -792,6 +792,13 @@
   $('syDisconnect').addEventListener('click', () => { clearTimeout(pushTimer); SY = {}; saveSync(); fillSyncForm(); setStatus(''); });
   $('syNow').addEventListener('click', () => { if (dirty()) push(); else pull(); });
   window.addEventListener('focus', () => pull());
+  // jiná kopie kalendáře ve stejném prohlížeči (třeba na jiné obrazovce DM Screenu) změnila data
+  window.addEventListener('storage', e => {
+    try {
+      if (e.key === KEY && e.newValue) { const s = JSON.parse(e.newValue); if (valid(s)) { S = Object.assign(defaults(), s); changes = pushed; renderAll(); } }
+      if (e.key === SYNC_KEY) { SY = JSON.parse(e.newValue || '{}') || {}; }
+    } catch (err) {}
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); else if (dirty()) push(); });
 
   startNewEvent(nowAdn());

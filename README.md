@@ -18,6 +18,11 @@ Dá se vložit jako panel do DM Screenu v 5etools (menu **+** → Embed, vložit
 - **Události** ve čtyřech druzích (Sezení, Odehráno, Plán, Mimo hráče), v kalendáři jako barevné tečky.
 - **Export a import** do souboru nebo jako text.
 
+## Obrázky ke hře
+Druhý nástroj na stejném webu: https://kasparaiwork.github.io/harptos-kalendar/obrazky.html
+
+Soukromý prohlížeč obrázků pro DM – ukazuje obrázky ze složky v soukromém repu (vault), podle kterých se popisuje prostředí. Skupiny se tvoří z předpony názvu souboru před pomlčkou („Luskan – One-Eyed Jax“ → skupina Luskan). Šipky přepínají, klik přiblíží, přehled ukáže dlaždice. Obrázky jde stáhnout dopředu do prohlížeče, aby se u stolu přepínaly hned. Potřebuje token jen pro čtení (Contents: Read-only) k repu s obrázky.
+
 ## Data
 V tomto repozitáři je jen kód – žádná data kampaně.
 
