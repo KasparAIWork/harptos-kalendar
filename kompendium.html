@@ -36,6 +36,10 @@
   .foot { margin-top: 1.2em; font-size: 12px; color: var(--muted); }
   .help p { margin: .4em 0; }
   .help code { background: #333; border-radius: 3px; padding: 0 4px; font-size: .9em; }
+  .bar { flex-wrap: wrap; row-gap: 4px; }
+  .bar .title { flex: 1 1 4em; }
+  @media (max-width: 460px) { #tgtInfo { display: none !important; } }
+  @media (max-width: 380px) { #fsMinus, #fsPlus, .lbl { display: none !important; } .bar { gap: 3px; } .bar button { padding: 3px 6px; } }
 </style>
 </head>
 <body>
@@ -214,6 +218,8 @@
     const out = el('div', { class: 'small' }), out2 = el('div', { class: 'small' }), pre = el('div', { class: 'small' });
     openSide('set', el('div', null,
       nameCard(),
+      el('div', { class: 'card' }, el('h3', null, 'Písmo'),
+        el('div', { class: 'row' }, el('button', { onclick: () => setFs((st.fs || 15) - 1) }, 'A− menší'), el('button', { onclick: () => setFs((st.fs || 15) + 1) }, 'A+ větší'))),
       el('div', { class: 'card' }, el('h3', null, 'Databáze na GitHubu'),
         el('div', { class: 'row' }, 'Repo ', repo), el('div', { class: 'row' }, 'Větev ', branch),
         el('div', { class: 'row' }, 'Složka ', root), el('div', { class: 'row' }, 'Token ', token),

@@ -95,6 +95,10 @@
   #lbStage { position: absolute; inset: 0; }
   #msg { padding: 10px 14px; }
   #note a.r5 { border-bottom: 1px dotted var(--blue); }
+  .bar { flex-wrap: wrap; row-gap: 4px; }
+  .bar .title { flex: 1 1 4em; }
+  @media (max-width: 460px) { #tgtInfo { display: none !important; } }
+  @media (max-width: 380px) { #fsMinus, #fsPlus, .lbl { display: none !important; } .bar { gap: 3px; } .bar button { padding: 3px 6px; } }
 </style>
 </head>
 <body>
@@ -103,8 +107,8 @@
   <button id="fwd" title="Vpřed" aria-label="Vpřed">→</button>
   <div class="title" id="title">Poznámky</div>
   <span class="tgt" id="tgtInfo" hidden></span>
-  <button id="btnWhole" title="Zobrazit celou poznámku" hidden>⤢ Celá</button>
-  <button id="btnToc" title="Obsah poznámky">≡ Obsah</button>
+  <button id="btnWhole" title="Zobrazit celou poznámku" hidden>⤢<span class="lbl"> Celá</span></button>
+  <button id="btnToc" title="Obsah poznámky">≡<span class="lbl"> Obsah</span></button>
   <button id="btnTree" title="Rozcestník poznámek">☰</button>
   <button id="fsMinus" title="Menší písmo">A−</button>
   <button id="fsPlus" title="Větší písmo">A+</button>
@@ -660,6 +664,8 @@
           cacheInfo.textContent = `Hotovo: ${list.length} poznámek, ${imgs.size} obrázků a ${refs.size} odkazů na tvory a pravidla připraveno` + (bad ? `, ${bad} se nepodařilo.` : '.');
         } }, 'Stáhnout přípravu dopředu')), cacheInfo,
         el('div', { class: 'small muted' }, 'Stáhne všechny poznámky ze složky i obrázky v nich, aby se u stolu otevíraly hned i se slabým internetem. Změněné poznámky se poznají a stáhnou znovu.')),
+      el('div', { class: 'card' }, el('h3', null, 'Písmo'),
+        el('div', { class: 'row' }, el('button', { onclick: () => setFs((st.fs || 15) - 1) }, 'A− menší'), el('button', { onclick: () => setFs((st.fs || 15) + 1) }, 'A+ větší'))),
       el('div', { class: 'card' }, el('h3', null, 'Ovládání'),
         el('div', { class: 'small' }, '☰ rozcestník složek · ≡ obsah otevřené poznámky · ← → historie · A− A+ velikost písma · klik na obrázek ho zvětší, tam Ctrl + kolečko přibližuje, tažení posouvá, Esc zavře. Do vaultu se nic nezapisuje.'),
         el('div', { class: 'small', style: 'margin-top:6px' }, 'Víc panelů vedle sebe: na konec adresy přidej ?panel=… (třeba ?panel=scena a ?panel=npc). Každý panel si pak pamatuje svou poznámku. S &note=Název poznámky se prázdný panel otevře rovnou na ní, s &note=Poznámka&oddil=Nadpis jen na tom oddílu, s &target=jméno posílá odkazy do jiného panelu.'),
