@@ -310,7 +310,7 @@
   function creatureHtml(m) {
     const ctx = { label: m.name };
     const line = (k, v) => v ? `<div class="ln5"><b>${k}</b> ${v}</div>` : '';
-    const sizes = (m.size || []).map(s => SIZE[s] || s).join(' or ');
+    const sizes = [...(m.size || [])].sort((a, b) => 'GHLMSTV'.indexOf(a) - 'GHLMSTV'.indexOf(b)).map(s => SIZE[s] || s).join(' or ');
     const sub = [sizes, typeStr(m.type)].filter(Boolean).join(' ') + (m.alignment ? ', ' + (m.alignmentPrefix ? m.alignmentPrefix : '') + alignStr(m.alignment) : '');
     const dex = m.dex != null ? mod(m.dex) : 0;
     const pb = pbFor(m.cr && typeof m.cr === 'object' ? m.cr.cr : m.cr);
